@@ -28,3 +28,7 @@ npm-debug.log*
 *.tsbuildinfo
 .vercel
 .env*
+
+# Raw local screen recordings (keep locally, never commit)
+*.mov
+*.tmp

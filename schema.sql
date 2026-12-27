@@ -82,6 +82,9 @@ CREATE TABLE meetings (
   workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,
   lead_id UUID,
+  deal_id UUID,
+  account_id UUID,
+  contact_id UUID,
   title VARCHAR(200) NOT NULL CHECK (length(trim(title)) > 0),
   date_time TIMESTAMPTZ NOT NULL,
   end_time TIMESTAMPTZ,
@@ -232,6 +235,7 @@ CREATE TABLE pipeline_stages (
   updated_by TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (id, workspace_id),
   UNIQUE (id, pipeline_id, workspace_id),
   UNIQUE (pipeline_id, key),
   CONSTRAINT pipeline_stages_workspace_pipeline_fk FOREIGN KEY (pipeline_id, workspace_id)
@@ -261,6 +265,10 @@ CREATE TABLE deals (
   status VARCHAR(16) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'won', 'lost')),
   lost_reason VARCHAR(500),
   next_activity_date DATE,
+  stage_entered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  sla_due_at TIMESTAMPTZ,
+  first_response_at TIMESTAMPTZ,
+  last_follow_up_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (id, workspace_id),
@@ -426,6 +434,8 @@ CREATE TABLE invoices (
   workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,
   customer_id UUID NOT NULL,
+  account_id UUID,
+  contact_id UUID,
   deal_id UUID,
   quote_id UUID,
   invoice_number VARCHAR(64) NOT NULL,
@@ -460,6 +470,10 @@ CREATE TABLE invoices (
   paid_at TIMESTAMPTZ,
   CONSTRAINT invoices_workspace_customer_fk FOREIGN KEY (customer_id, workspace_id)
     REFERENCES customers (id, workspace_id) ON DELETE RESTRICT,
+  CONSTRAINT invoices_workspace_account_fk FOREIGN KEY (account_id, workspace_id)
+    REFERENCES accounts (id, workspace_id) ON DELETE SET NULL (account_id),
+  CONSTRAINT invoices_workspace_contact_fk FOREIGN KEY (contact_id, workspace_id)
+    REFERENCES contacts (id, workspace_id) ON DELETE SET NULL (contact_id),
   CONSTRAINT invoices_workspace_deal_fk FOREIGN KEY (deal_id, workspace_id)
     REFERENCES deals (id, workspace_id) ON DELETE SET NULL (deal_id),
   CONSTRAINT invoices_workspace_quote_fk FOREIGN KEY (quote_id, workspace_id)
@@ -718,7 +732,7 @@ CREATE TABLE automation_rules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   name VARCHAR(160) NOT NULL CHECK (length(trim(name)) > 0),
-  trigger_type VARCHAR(40) NOT NULL CHECK (trigger_type IN ('lead_created', 'deal_stage_changed', 'activity_overdue', 'invoice_overdue', 'deal_won')),
+  trigger_type VARCHAR(40) NOT NULL CHECK (trigger_type IN ('lead_created', 'deal_stage_changed', 'activity_overdue', 'invoice_overdue', 'deal_won', 'sla_at_risk', 'sla_breached')),
   conditions JSONB NOT NULL DEFAULT '{"all":[]}'::jsonb CHECK (jsonb_typeof(conditions) = 'object'),
   actions JSONB NOT NULL CHECK (jsonb_typeof(actions) = 'array' AND jsonb_array_length(actions) BETWEEN 1 AND 10),
   status VARCHAR(16) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'archived')),
@@ -831,6 +845,79 @@ ALTER TABLE meetings ADD CONSTRAINT meetings_workspace_integration_fk
   FOREIGN KEY (integration_id, workspace_id)
   REFERENCES communication_integrations(id, workspace_id) ON DELETE RESTRICT;
 
+ALTER TABLE meetings
+  ADD CONSTRAINT meetings_workspace_deal_fk FOREIGN KEY (deal_id, workspace_id)
+    REFERENCES deals (id, workspace_id) ON DELETE SET NULL (deal_id),
+  ADD CONSTRAINT meetings_workspace_account_fk FOREIGN KEY (account_id, workspace_id)
+    REFERENCES accounts (id, workspace_id) ON DELETE SET NULL (account_id),
+  ADD CONSTRAINT meetings_workspace_contact_fk FOREIGN KEY (contact_id, workspace_id)
+    REFERENCES contacts (id, workspace_id) ON DELETE SET NULL (contact_id);
+
+CREATE TABLE sla_policies (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  pipeline_id UUID NOT NULL,
+  stage_id UUID NOT NULL,
+  name VARCHAR(160) NOT NULL CHECK (length(trim(name)) > 0),
+  first_response_hours INTEGER CHECK (first_response_hours IS NULL OR first_response_hours > 0),
+  max_stage_hours INTEGER NOT NULL CHECK (max_stage_hours > 0),
+  follow_up_cadence_hours INTEGER NOT NULL CHECK (follow_up_cadence_hours > 0),
+  escalate_to_role VARCHAR(16) NOT NULL DEFAULT 'admin'
+    CHECK (escalate_to_role IN ('owner', 'admin')),
+  auto_create_reminder BOOLEAN NOT NULL DEFAULT true,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_by TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (id, workspace_id),
+  UNIQUE (workspace_id, stage_id),
+  CONSTRAINT sla_policies_workspace_pipeline_fk FOREIGN KEY (pipeline_id, workspace_id)
+    REFERENCES pipelines (id, workspace_id) ON DELETE CASCADE,
+  CONSTRAINT sla_policies_workspace_stage_fk FOREIGN KEY (stage_id, workspace_id)
+    REFERENCES pipeline_stages (id, workspace_id) ON DELETE CASCADE
+);
+
+CREATE TABLE sla_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  deal_id UUID NOT NULL,
+  stage_id UUID NOT NULL,
+  policy_id UUID,
+  event_type VARCHAR(32) NOT NULL CHECK (
+    event_type IN (
+      'stage_sla_started',
+      'stage_sla_met',
+      'stage_sla_breached',
+      'follow_up_slipped',
+      'follow_up_completed'
+    )
+  ),
+  due_at TIMESTAMPTZ,
+  resolved_at TIMESTAMPTZ,
+  hours_elapsed NUMERIC(10, 2),
+  target_hours INTEGER,
+  owner_user_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT sla_events_workspace_deal_fk FOREIGN KEY (deal_id, workspace_id)
+    REFERENCES deals (id, workspace_id) ON DELETE CASCADE,
+  CONSTRAINT sla_events_workspace_stage_fk FOREIGN KEY (stage_id, workspace_id)
+    REFERENCES pipeline_stages (id, workspace_id) ON DELETE CASCADE,
+  CONSTRAINT sla_events_workspace_policy_fk FOREIGN KEY (policy_id, workspace_id)
+    REFERENCES sla_policies (id, workspace_id) ON DELETE SET NULL (policy_id)
+);
+
+CREATE INDEX deals_workspace_sla_idx
+  ON deals (workspace_id, status, sla_due_at)
+  WHERE status = 'open';
+CREATE UNIQUE INDEX sla_events_dedupe_idx
+  ON sla_events (workspace_id, deal_id, stage_id, event_type, COALESCE(due_at, 'epoch'::timestamptz));
+CREATE INDEX sla_events_workspace_created_idx ON sla_events (workspace_id, event_type, created_at DESC);
+CREATE INDEX sla_events_workspace_owner_idx ON sla_events (workspace_id, owner_user_id, created_at DESC);
+CREATE INDEX invoices_workspace_account_idx ON invoices (workspace_id, account_id);
+CREATE INDEX meetings_workspace_deal_idx ON meetings (workspace_id, deal_id, date_time DESC);
+CREATE INDEX meetings_workspace_account_idx ON meetings (workspace_id, account_id, date_time DESC);
+
 CREATE INDEX leads_workspace_created_idx ON leads (workspace_id, created_at DESC, id DESC);
 CREATE INDEX leads_workspace_stage_idx ON leads (workspace_id, stage, created_at DESC);
 CREATE INDEX leads_workspace_won_idx ON leads (workspace_id, won_at DESC, id DESC);
@@ -918,6 +1005,10 @@ INSERT INTO schema_migrations (version) VALUES
   ('008_phase5_quote_to_cash'),
   ('009_phase7_communications'),
   ('010_phase6_goals_quotas'),
-  ('011_phase7_google_calendar');
+  ('011_phase7_google_calendar'),
+  ('012_phase7_completion'),
+  ('013_phase8_automation'),
+  ('014_phase8_security'),
+  ('015_phase9_sla_and_unification');
 
 COMMIT;

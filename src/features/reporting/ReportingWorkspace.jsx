@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { BarChart3, Download, RefreshCw, Target, Timer, TrendingUp, WalletCards } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ErrorState, LoadingState } from '../../components/ui/ResourceState.jsx';
+import { formatMemberLabel, formatMoney } from '../../lib/format.js';
 import GoalsPanel from './GoalsPanel.jsx';
 
 const RANGE_OPTIONS = [
@@ -41,11 +42,8 @@ export default function ReportingWorkspace({ request, pipelines = [], members = 
 
   useEffect(() => { void load(); }, [load]);
 
-  const selectedCurrency = filters.currency || report?.filters?.currency || 'USD';
-  const money = value => {
-    try { return new Intl.NumberFormat('en', { style: 'currency', currency: selectedCurrency, maximumFractionDigits: 0 }).format(Number(value || 0)); }
-    catch { return `${selectedCurrency} ${Number(value || 0).toFixed(0)}`; }
-  };
+  const selectedCurrency = filters.currency || report?.filters?.currency || 'INR';
+  const money = value => formatMoney(value, selectedCurrency);
   const metrics = report?.metrics || {};
   const definitions = report?.definitions || {};
   const sources = [...new Set((report?.sourcePerformance || []).map(row => row.source))];
@@ -86,7 +84,7 @@ export default function ReportingWorkspace({ request, pipelines = [], members = 
         {filters.rangeDays === 'custom' && <Filter label="Start date"><input required type="date" max={filters.endDate} value={filters.startDate} onChange={event => event.target.value && setFilter('startDate', event.target.value)} /></Filter>}
         {filters.rangeDays === 'custom' && <Filter label="End date"><input required type="date" min={filters.startDate} value={filters.endDate} onChange={event => event.target.value && setFilter('endDate', event.target.value)} /></Filter>}
         <Filter label="Currency"><select value={selectedCurrency} onChange={event => setFilter('currency', event.target.value)}>{(report?.availableCurrencies?.length ? report.availableCurrencies : [selectedCurrency]).map(code => <option key={code} value={code}>{code}</option>)}</select></Filter>
-        <Filter label="Owner"><select value={filters.owner} onChange={event => setFilter('owner', event.target.value)}><option value="">All owners</option><option value="me">My records</option>{members.map(member => <option key={member.user_id} value={member.user_id}>{member.email || member.user_id}</option>)}</select></Filter>
+        <Filter label="Owner"><select value={filters.owner} onChange={event => setFilter('owner', event.target.value)}><option value="">All owners</option><option value="me">My records</option>{members.map(member => <option key={member.user_id} value={member.user_id}>{formatMemberLabel(member)}</option>)}</select></Filter>
         <Filter label="Pipeline"><select value={filters.pipeline_id} onChange={event => setFilter('pipeline_id', event.target.value)}><option value="">All pipelines</option>{pipelines.map(pipeline => <option key={pipeline.id} value={pipeline.id}>{pipeline.name}</option>)}</select></Filter>
         <Filter label="Source"><select value={filters.source} onChange={event => setFilter('source', event.target.value)}><option value="">All sources</option>{sources.map(source => <option key={source} value={source}>{source}</option>)}</select></Filter>
       </section>
@@ -112,6 +110,21 @@ export default function ReportingWorkspace({ request, pipelines = [], members = 
         <ReportMetric label="Activities completed" value={metrics.activitiesCompleted || 0} detail={`${metrics.activitiesOverdue || 0} currently overdue`} />
       </section>
 
+      {report?.slaPerformance && (
+        <section className="rounded-2xl border border-[#D9E5EC] bg-white p-5 shadow-sm" aria-label="SLA and follow-up discipline">
+          <div className="mb-4">
+            <h2 className="text-lg font-bold text-[#0F2438]">SLA &amp; follow-up discipline</h2>
+            <p className="mt-1 text-sm text-[#627D98]">Stage SLA adherence and follow-up slippage tracked alongside pipeline outcomes.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <ReportMetric label="SLA adherence" value={`${Number(report.slaPerformance.adherenceRate ?? 100).toFixed(1)}%`} detail="Stage exits within SLA" definition={definitions.slaAdherence} />
+            <ReportMetric label="Follow-up slippage" value={`${Number(report.slaPerformance.slippageRate ?? 0).toFixed(1)}%`} detail="Overdue or late follow-ups" definition={definitions.followUpSlippage} />
+            <ReportMetric label="Open SLA breaches" value={report.slaPerformance.breachedCount || 0} detail={`${report.slaPerformance.atRiskCount || 0} at risk (≥75%)`} />
+            <ReportMetric label="Avg stage duration" value={`${Number(report.slaPerformance.avgStageHours || 0).toFixed(1)}h`} detail="Evaluated open & closed stages" />
+          </div>
+        </section>
+      )}
+
       <GoalsPanel request={request} members={members} defaultCurrency={selectedCurrency} onNotify={onNotify} />
 
       <section className="grid gap-6 xl:grid-cols-2">
@@ -124,7 +137,7 @@ export default function ReportingWorkspace({ request, pipelines = [], members = 
       </section>
 
       <DataTable title="Stage conversion and aging" description={definitions.stageConversion} columns={['Stage', 'Current', 'Amount', 'Avg. age', 'Entered', 'Converted', 'Conversion']} rows={(report?.stagePerformance || []).map(stage => [stage.name, stage.currentCount, money(stage.currentAmount), `${stage.averageAgeDays.toFixed(1)} days`, stage.enteredCount, stage.convertedCount, `${stage.conversionRate.toFixed(1)}%`])} />
-      <DataTable title="Owner performance" description="Deal outcomes use effective close date; activity totals use activity event dates." columns={['Owner', 'Open deals', 'Open pipeline', 'Won', 'Lost', 'Won amount', 'Activities completed']} rows={(report?.ownerPerformance || []).map(owner => [owner.ownerEmail || owner.ownerUserId, owner.openDeals, money(owner.openPipeline), owner.wonDeals, owner.lostDeals, money(owner.wonAmount), owner.activitiesCompleted])} />
+      <DataTable title="Owner performance" description="Deal outcomes use effective close date; activity totals use activity event dates." columns={['Owner', 'Open deals', 'Open pipeline', 'Won', 'Lost', 'Won amount', 'Activities completed']} rows={(report?.ownerPerformance || []).map(owner => [formatMemberLabel(owner.ownerEmail || owner.ownerUserId), owner.openDeals, money(owner.openPipeline), owner.wonDeals, owner.lostDeals, money(owner.wonAmount), owner.activitiesCompleted])} />
       <DataTable title="Currency breakdown" description="Each row remains independent; currencies are never summed together." columns={['Currency', 'Open deals', 'Open pipeline', 'Weighted', 'Won', 'Lost']} rows={(report?.currencyBreakdown || []).map(row => [row.currency, row.openDeals, formatMoney(row.openPipeline, row.currency), formatMoney(row.weightedPipeline, row.currency), formatMoney(row.wonAmount, row.currency), formatMoney(row.lostAmount, row.currency)])} />
 
       <section className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -156,11 +169,6 @@ function downloadCsv(columns, rows, filename) {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
-}
-
-function formatMoney(value, currency) {
-  try { return new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value || 0)); }
-  catch { return `${currency} ${Number(value || 0).toFixed(0)}`; }
 }
 
 function Filter({ label, children }) { return <label className="text-xs font-bold uppercase tracking-wide text-gray-500">{label}{React.cloneElement(children, { className: 'mt-1 min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-sm font-semibold normal-case tracking-normal text-gray-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200' })}</label>; }

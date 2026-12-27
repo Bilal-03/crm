@@ -29,6 +29,8 @@ import {
   X,
 } from 'lucide-react';
 import { ErrorState, LoadingState, ResourceEmptyState } from '../../components/ui/ResourceState.jsx';
+import { isActionableActivity } from '../../../server/sla.js';
+import { formatMoney as sharedFormatMoney } from '../../lib/format.js';
 
 const STAGE_AGING_DAYS = 14;
 const FALLBACK_STAGES = [
@@ -54,13 +56,8 @@ function formatDateTime(value, fallback = '—') {
   return Number.isNaN(date.getTime()) ? fallback : date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-function formatMoney(value, currency = 'USD') {
-  const amount = Number(value || 0);
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
-  } catch {
-    return `${currency} ${amount.toLocaleString()}`;
-  }
+function formatMoney(value, currency = 'INR') {
+  return sharedFormatMoney(value, currency);
 }
 
 function daysBetween(from, to = new Date()) {
@@ -72,7 +69,7 @@ function daysBetween(from, to = new Date()) {
 
 function nextActivityForDeal(deal, activities = []) {
   return activities
-    .filter(activity => !activity.completed && (
+    .filter(activity => isActionableActivity(activity) && (
       activity.deal_id === deal.id
       || activity.lead_id === deal.source_lead_id
       || activity.account_id === deal.account_id
@@ -85,11 +82,17 @@ function attentionForDeal(deal, activities = []) {
   if (!deal || deal.status !== 'open') return [];
   const attention = [];
   const today = todayKey();
-  const nextActivityDate = nextActivityForDeal(deal, activities)?.due_at?.slice(0, 10) || deal.next_activity_date;
-  if (!nextActivityDate) attention.push({ key: 'no-next-activity', label: 'No next activity', tone: 'amber' });
+  if (deal.sla?.state === 'breached') {
+    attention.push({ key: 'sla-breached', label: `SLA breached (+${deal.sla.hoursOverdue}h)`, tone: 'red' });
+  } else if (deal.sla?.state === 'at_risk') {
+    attention.push({ key: 'sla-at-risk', label: `SLA at risk (${deal.sla.percentElapsed}%)`, tone: 'amber' });
+  }
+  const nextAct = nextActivityForDeal(deal, activities);
+  const nextActivityDate = nextAct?.due_at?.slice(0, 10) || deal.next_activity_date;
+  if (!nextAct && !deal.next_activity_date) attention.push({ key: 'no-next-activity', label: 'No next activity', tone: 'amber' });
   if (nextActivityDate && nextActivityDate < today) attention.push({ key: 'overdue', label: 'Overdue activity', tone: 'red' });
   if (deal.expected_close_date && deal.expected_close_date < today) attention.push({ key: 'passed-close', label: 'Passed close date', tone: 'red' });
-  if (daysBetween(deal.updated_at) >= STAGE_AGING_DAYS) attention.push({ key: 'aging', label: `Aging ${daysBetween(deal.updated_at)}d`, tone: 'violet' });
+  if (!deal.sla?.state && daysBetween(deal.updated_at) >= STAGE_AGING_DAYS) attention.push({ key: 'aging', label: `Aging ${daysBetween(deal.updated_at)}d`, tone: 'violet' });
   return attention;
 }
 
@@ -186,16 +189,16 @@ function Dialog({ title, description, onClose, children, wide = false }) {
 
 function SearchToolbar({ search, onSearch, placeholder, filter, onFilter, filterLabel = 'All records', children, density, onDensityChange, columns, visibleColumns, onToggleColumn }) {
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm lg:flex-row lg:items-center">
-      <div className="relative min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm lg:flex-nowrap">
+      <div className="relative min-w-[200px] flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />
         <label className="sr-only" htmlFor="sales-search">Search records</label>
         <input id="sales-search" value={search} onChange={event => onSearch(event.target.value)} placeholder={placeholder} className="crm-field min-h-11 w-full pl-9" />
       </div>
-      {filter && <label className="relative"><span className="sr-only">{filterLabel}</span><Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" /><select value={filter.value} onChange={event => filter.onChange(event.target.value)} className="crm-field min-h-11 w-full appearance-none pl-9 pr-9 sm:w-auto">{filter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" /></label>}
+      {filter && <label className="relative shrink-0"><span className="sr-only">{filterLabel}</span><Filter className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" /><select value={filter.value} onChange={event => filter.onChange(event.target.value)} className="crm-field min-h-11 w-full appearance-none pl-9 pr-9 sm:w-auto">{filter.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" /></label>}
       {children}
-      <label className="relative"><span className="sr-only">Table density</span><select value={density} onChange={event => onDensityChange(event.target.value)} className="crm-field min-h-11 appearance-none pr-9"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" /></label>
-      <details className="relative">
+      <label className="relative shrink-0"><span className="sr-only">Table density</span><select value={density} onChange={event => onDensityChange(event.target.value)} className="crm-field min-h-11 appearance-none pr-9"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select><ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" /></label>
+      <details className="relative shrink-0">
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"><SlidersHorizontal className="h-4 w-4" aria-hidden="true" />Columns</summary>
         <div className="absolute right-0 top-12 z-20 w-56 rounded-xl border border-gray-200 bg-white p-3 shadow-xl">
           <p className="text-xs font-bold uppercase tracking-wide text-gray-500">Visible columns</p>
@@ -236,21 +239,23 @@ function MetricCard({ label, value, detail, icon: Icon, tone = 'indigo' }) {
   return <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-medium text-gray-500">{label}</p><p className="mt-2 text-2xl font-bold tracking-tight text-gray-950">{value}</p>{detail && <p className="mt-1 text-xs text-gray-500">{detail}</p>}</div><div className={`rounded-xl p-3 ${toneMap[tone] || toneMap.indigo}`}><Icon className="h-5 w-5" aria-hidden="true" /></div></div></div>;
 }
 
-function SalesDashboard({ summary, deals, pipelines, activities, onNavigate, onOpenDeal, onAddLead }) {
+function SalesDashboard({ summary, deals, pipelines, activities, workspaceCurrency = 'INR', onNavigate, onOpenDeal, onAddLead }) {
   const { stages } = pipelineStages(pipelines);
   const openDeals = deals.filter(deal => deal.status === 'open');
   const attentionDeals = openDeals.map(deal => ({ deal, attention: attentionForDeal(deal, activities) })).filter(item => item.attention.length).sort((a, b) => b.attention.length - a.attention.length || Number(b.deal.amount || 0) - Number(a.deal.amount || 0));
-  const currency = summary?.deals?.currency || openDeals[0]?.currency || 'USD';
-  const openValue = summary?.deals?.openPipelineAmount ?? openDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0);
-  const weightedValue = summary?.deals?.weightedPipelineAmount ?? openDeals.reduce((sum, deal) => sum + Number(deal.amount || 0) * Number(deal.probability || 0) / 100, 0);
-  const wonValue = summary?.deals?.closedWonAmount ?? deals.filter(deal => deal.status === 'won').reduce((sum, deal) => sum + Number(deal.amount || 0), 0);
+  const currency = summary?.deals?.currency || workspaceCurrency || openDeals[0]?.currency || 'INR';
+  const baseOpenDeals = openDeals.filter(deal => !deal.currency || deal.currency === currency);
+  const openValue = summary?.deals?.openPipelineAmount ?? baseOpenDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0);
+  const weightedValue = summary?.deals?.weightedPipelineAmount ?? baseOpenDeals.reduce((sum, deal) => sum + Number(deal.amount || 0) * Number(deal.probability || 0) / 100, 0);
+  const wonValue = summary?.deals?.closedWonAmount ?? deals.filter(deal => deal.status === 'won' && (!deal.currency || deal.currency === currency)).reduce((sum, deal) => sum + Number(deal.amount || 0), 0);
+  const slaSummary = summary?.sla;
   return <div className="space-y-8">
-    <PageHeading title="Sales command center" description="See what needs attention, what is moving, and where revenue is expected next." actions={<><SecondaryButton icon={LayoutGrid} onClick={() => onNavigate('pipeline')}>Open pipeline</SecondaryButton><PrimaryButton onClick={onAddLead}>Add lead</PrimaryButton></>} />
+    <PageHeading title="Sales command center" description="See pipeline value, SLA compliance, and next actions across your B2B revenue workspace." actions={<><SecondaryButton icon={Clock} onClick={() => onNavigate('sla')}>SLA monitor</SecondaryButton><SecondaryButton icon={LayoutGrid} onClick={() => onNavigate('pipeline')}>Open pipeline</SecondaryButton><PrimaryButton onClick={onAddLead}>Add lead</PrimaryButton></>} />
     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Sales metrics">
       <MetricCard label="Open pipeline" value={formatMoney(openValue, currency)} detail={`${openDeals.length} open opportunities`} icon={Target} />
       <MetricCard label="Weighted pipeline" value={formatMoney(weightedValue, currency)} detail="Amount × probability" icon={TrendingUp} tone="amber" />
       <MetricCard label="Closed won" value={formatMoney(wonValue, currency)} detail={`${deals.filter(deal => deal.status === 'won').length} won deals`} icon={CheckCircle2} tone="emerald" />
-      <MetricCard label="Needs attention" value={attentionDeals.length} detail="Open deals with a risk signal" icon={AlertTriangle} tone={attentionDeals.length ? 'red' : 'indigo'} />
+      <MetricCard label="SLA adherence" value={slaSummary ? `${Number(slaSummary.adherenceRate ?? 100).toFixed(1)}%` : `${attentionDeals.length} flagged`} detail={slaSummary ? `${slaSummary.breachedCount || 0} breached · ${slaSummary.slippageRate ?? 0}% slippage` : 'Open deals with a risk signal'} icon={AlertTriangle} tone={(slaSummary?.breachedCount || attentionDeals.length) ? 'red' : 'indigo'} />
     </section>
     <section className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
       <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6"><div className="flex items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-gray-950">Pipeline snapshot</h2><p className="mt-1 text-sm text-gray-500">Real deal value by stage.</p></div><button type="button" onClick={() => onNavigate('pipeline')} className="text-sm font-semibold text-indigo-600 hover:text-indigo-800">View pipeline <ArrowRight className="inline h-4 w-4" aria-hidden="true" /></button></div><div className="mt-6 space-y-4">{stages.map(stage => { const stageDeals = deals.filter(deal => stageForDeal(deal, stages).id === stage.id || stageForDeal(deal, stages).key === stage.key); const value = stageDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0); return <button type="button" key={stage.id || stage.key} onClick={() => onNavigate('pipeline')} className="group flex w-full items-center gap-3 text-left"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: stage.color }} /><span className="w-28 shrink-0 text-sm font-semibold text-gray-700">{stage.name}</span><span className="h-2 flex-1 overflow-hidden rounded-full bg-gray-100"><span className="block h-full rounded-full transition-all group-hover:opacity-80" style={{ width: `${Math.min(100, Math.max(stageDeals.length ? 15 : 0, stageDeals.length / Math.max(deals.length, 1) * 100))}%`, backgroundColor: stage.color }} /></span><span className="w-24 text-right text-sm font-semibold text-gray-900">{formatMoney(value, currency)}</span><span className="w-6 text-right text-xs text-gray-500">{stageDeals.length}</span></button>; })}</div></div>
@@ -303,7 +308,7 @@ function ContactList({ contacts, accounts, onCreate, onEdit }) {
   return <div className="space-y-6"><PageHeading title="Contacts" description="Keep people, roles and account relationships current." actions={<PrimaryButton onClick={() => onCreate()}>Add contact</PrimaryButton>} /><SearchToolbar search={search} onSearch={setSearch} placeholder="Search contacts" density={preferences.density} onDensityChange={preferences.setDensity} columns={columns} visibleColumns={preferences.visibleColumns} onToggleColumn={preferences.toggleColumn} /><DataTable columns={columns} rows={rows} visibleColumns={preferences.visibleColumns} density={preferences.density} onRowClick={onEdit} empty={<ResourceEmptyState title={search ? 'No matching contacts' : 'No contacts yet'} description={search ? 'Try a different search.' : 'Create a contact or convert a lead to start your relationship map.'} actionLabel={search ? undefined : 'Add contact'} onAction={() => onCreate()} />} /></div>;
 }
 
-function AccountList({ accounts, onCreate, onEdit }) {
+function AccountList({ accounts, workspaceCurrency = 'INR', onCreate, onEdit }) {
   const [search, setSearch] = useState('');
   const preferences = useTablePreferences([{ key: 'name' }, { key: 'domain' }, { key: 'contacts' }, { key: 'deals' }, { key: 'value' }]);
   const columns = useMemo(() => [
@@ -311,9 +316,9 @@ function AccountList({ accounts, onCreate, onEdit }) {
     { key: 'domain', label: 'Domain', render: account => account.domain || '—' },
     { key: 'contacts', label: 'Contacts', render: account => account.contact_count ?? 0 },
     { key: 'deals', label: 'Deals', render: account => account.deal_count ?? 0 },
-    { key: 'value', label: 'Open value', render: account => formatMoney(account.open_pipeline_amount, 'USD') },
+    { key: 'value', label: 'Open value', render: account => formatMoney(account.open_pipeline_amount, workspaceCurrency) },
     { key: 'actions', label: 'Actions', required: true, render: account => <button type="button" onClick={event => { event.stopPropagation(); onEdit(account); }} className="rounded-lg p-2 text-gray-500 hover:bg-gray-100" aria-label={`Edit ${account.name}`}><Edit2 className="h-4 w-4" aria-hidden="true" /></button> },
-  ], [onEdit]);
+  ], [onEdit, workspaceCurrency]);
   const rows = accounts.filter(account => [account.name, account.domain, account.website, account.industry].some(value => String(value || '').toLowerCase().includes(search.toLowerCase().trim())));
   return <div className="space-y-6"><PageHeading title="Accounts" description="Organize companies and see the opportunities connected to them." actions={<PrimaryButton onClick={() => onCreate()}>Add account</PrimaryButton>} /><SearchToolbar search={search} onSearch={setSearch} placeholder="Search accounts" density={preferences.density} onDensityChange={preferences.setDensity} columns={columns} visibleColumns={preferences.visibleColumns} onToggleColumn={preferences.toggleColumn} /><DataTable columns={columns} rows={rows} visibleColumns={preferences.visibleColumns} density={preferences.density} onRowClick={onEdit} empty={<ResourceEmptyState title={search ? 'No matching accounts' : 'No accounts yet'} description={search ? 'Try a different search.' : 'Accounts are created during lead migration or from this workspace.'} actionLabel={search ? undefined : 'Add account'} onAction={() => onCreate()} />} /></div>;
 }
@@ -342,15 +347,24 @@ function DealCard({ deal, stages, activities = [], onOpen, onMove }) {
   return <article draggable onDragStart={event => event.dataTransfer.setData('text/plain', deal.id)} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-md"><button type="button" onClick={() => onOpen(deal)} className="w-full text-left"><div className="flex items-start justify-between gap-3"><h3 className="line-clamp-2 font-semibold leading-5 text-gray-950">{deal.name}</h3><ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" /></div><p className="mt-3 text-lg font-bold text-gray-950">{formatMoney(deal.amount, deal.currency)}</p><p className="mt-1 truncate text-sm text-gray-600">{deal.account?.name || 'No account'}{deal.primary_contact?.name ? ` · ${deal.primary_contact.name}` : ''}</p><div className="mt-3 flex items-center justify-between gap-2 text-xs text-gray-500"><span>{deal.probability ?? stage.probability}% likely</span><span>{deal.expected_close_date ? formatDate(deal.expected_close_date) : 'No close date'}</span></div>{attention.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{attention.slice(0, 2).map(item => <AttentionBadge key={item.key} item={item} />)}</div>}</button><label className="mt-4 flex items-center gap-2 border-t border-gray-100 pt-3 text-xs font-semibold text-gray-600"><span className="sr-only">Move {deal.name} to stage</span><MoveRight className="h-3.5 w-3.5 text-gray-400" aria-hidden="true" /><select value={stage.id || stage.key} onClick={event => event.stopPropagation()} onChange={event => { event.stopPropagation(); const next = stages.find(item => item.id === event.target.value || item.key === event.target.value); if (next) onMove(deal, next); }} className="min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-semibold text-gray-700">{stages.map(item => <option key={item.id || item.key} value={item.id || item.key}>{item.name}</option>)}</select></label></article>;
 }
 
-function SalesPipeline({ deals, pipelines, activities, onOpenDeal, onUpdateDeal, onAddDeal }) {
+function SalesPipeline({ deals, pipelines, activities, workspaceCurrency = 'INR', onOpenDeal, onUpdateDeal, onAddDeal, onNotify }) {
   const { pipeline, stages } = pipelineStages(pipelines);
   const [mobileStage, setMobileStage] = useState(stages[0]?.id || stages[0]?.key);
   const [draggedDeal, setDraggedDeal] = useState(null);
   const openDeals = deals.filter(deal => deal.status === 'open');
-  const moveDeal = async (deal, stage) => { if ((deal.stage_id || deal.stage_key) === (stage.id || stage.key)) return; await onUpdateDeal(deal.id, { stage_id: stage.id }); };
+  const moveDeal = async (deal, stage) => {
+    if ((deal.stage_id || deal.stage_key) === (stage.id || stage.key)) return;
+    if (!stage.id) {
+      onNotify?.('Pipeline stages have not finished loading from the server. Refresh and try again.', 'error');
+      return;
+    }
+    await onUpdateDeal(deal.id, { stage_id: stage.id });
+  };
   const stageCards = stage => openDeals.filter(deal => { const dealStage = stageForDeal(deal, stages); return dealStage.id === stage.id || dealStage.key === stage.key; });
   const activeMobileStage = stages.find(stage => stage.id === mobileStage || stage.key === mobileStage) || stages[0];
-  return <div className="space-y-6"><PageHeading title="Pipeline" description="Make the next sales decision from amount, risk, owner and timing." actions={<PrimaryButton onClick={onAddDeal}>Add deal</PrimaryButton>} /><div className="grid gap-3 sm:grid-cols-3"><MetricCard label="Open opportunities" value={openDeals.length} detail={formatMoney(openDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0), openDeals[0]?.currency || 'USD')} icon={Target} /><MetricCard label="Weighted value" value={formatMoney(openDeals.reduce((sum, deal) => sum + Number(deal.amount || 0) * Number(deal.probability || 0) / 100, 0), openDeals[0]?.currency || 'USD')} detail="Probability weighted" icon={TrendingUp} tone="amber" /><MetricCard label="Needs attention" value={openDeals.filter(deal => attentionForDeal(deal, activities).length).length} detail="Risk signals in open pipeline" icon={AlertTriangle} tone="red" /></div>{pipeline && <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm text-indigo-900"><span className="font-semibold">{pipeline.name}</span><span className="ml-2 text-indigo-700">· {stages.length} configurable stages</span></div>}<div className="md:hidden"><label className="block text-sm font-semibold text-gray-700" htmlFor="mobile-pipeline-stage">Pipeline stage</label><select id="mobile-pipeline-stage" value={mobileStage} onChange={event => setMobileStage(event.target.value)} className="crm-field mt-2 min-h-12 w-full">{stages.map(stage => <option key={stage.id || stage.key} value={stage.id || stage.key}>{stage.name} · {stageCards(stage).length} deals</option>)}</select><div className="mt-4 space-y-3"><div className="rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 p-3" onDragOver={event => event.preventDefault()} onDrop={async event => { event.preventDefault(); const dealId = event.dataTransfer.getData('text/plain'); const deal = deals.find(item => item.id === dealId); if (deal) await moveDeal(deal, activeMobileStage); }}>{stageCards(activeMobileStage).length ? stageCards(activeMobileStage).map(deal => <DealCard key={deal.id} deal={deal} activities={activities} stages={stages} onOpen={onOpenDeal} onMove={moveDeal} />) : <p className="py-12 text-center text-sm text-gray-500">No open deals in this stage.</p>}</div></div></div><div className="hidden gap-4 overflow-x-auto pb-2 md:grid md:auto-cols-[minmax(16rem,1fr)] md:grid-flow-col">{stages.map(stage => { const stageDeals = stageCards(stage); return <section key={stage.id || stage.key} className="min-w-0" onDragOver={event => event.preventDefault()} onDrop={async event => { event.preventDefault(); const dealId = event.dataTransfer.getData('text/plain'); const deal = deals.find(item => item.id === dealId); if (deal) await moveDeal(deal, stage); setDraggedDeal(null); }}><header className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} /><h2 className="truncate text-sm font-bold text-gray-950">{stage.name}</h2></div><span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600">{stageDeals.length}</span></div><div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500"><span>{stage.probability ?? 0}% probability</span><span>{formatMoney(stageDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0), stageDeals[0]?.currency || 'USD')}</span></div></header><div className={`mt-3 min-h-[26rem] space-y-3 rounded-2xl border-2 border-dashed p-3 transition ${draggedDeal ? 'border-indigo-300 bg-indigo-50/40' : 'border-gray-200 bg-gray-50/70'}`}>{stageDeals.length ? stageDeals.map(deal => <DealCard key={deal.id} deal={deal} activities={activities} stages={stages} onOpen={onOpenDeal} onMove={moveDeal} />) : <p className="py-12 text-center text-xs text-gray-500">Drop deals here</p>}</div></section>; })}</div></div>;
+  const baseCurrency = workspaceCurrency || openDeals[0]?.currency || 'INR';
+  const baseOpenDeals = openDeals.filter(deal => !deal.currency || deal.currency === baseCurrency);
+  return <div className="space-y-6"><PageHeading title="Pipeline" description="Make the next sales decision from amount, SLA risk, owner and timing." actions={<PrimaryButton onClick={onAddDeal}>Add deal</PrimaryButton>} /><div className="grid gap-3 sm:grid-cols-3"><MetricCard label="Open opportunities" value={openDeals.length} detail={formatMoney(baseOpenDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0), baseCurrency)} icon={Target} /><MetricCard label="Weighted value" value={formatMoney(baseOpenDeals.reduce((sum, deal) => sum + Number(deal.amount || 0) * Number(deal.probability || 0) / 100, 0), baseCurrency)} detail={`Probability weighted (${baseCurrency})`} icon={TrendingUp} tone="amber" /><MetricCard label="SLA / risk alerts" value={openDeals.filter(deal => attentionForDeal(deal, activities).length).length} detail="Open deals needing action" icon={AlertTriangle} tone="red" /></div>{pipeline && <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 text-sm text-indigo-900"><span className="font-semibold">{pipeline.name}</span><span className="ml-2 text-indigo-700">· {stages.length} configurable stages</span></div>}<div className="md:hidden"><label className="block text-sm font-semibold text-gray-700" htmlFor="mobile-pipeline-stage">Pipeline stage</label><select id="mobile-pipeline-stage" value={mobileStage} onChange={event => setMobileStage(event.target.value)} className="crm-field mt-2 min-h-12 w-full">{stages.map(stage => <option key={stage.id || stage.key} value={stage.id || stage.key}>{stage.name} · {stageCards(stage).length} deals</option>)}</select><div className="mt-4 space-y-3"><div className="rounded-2xl border-2 border-dashed border-gray-200 bg-gray-50 p-3" onDragOver={event => event.preventDefault()} onDrop={async event => { event.preventDefault(); const dealId = event.dataTransfer.getData('text/plain'); const deal = deals.find(item => item.id === dealId); if (deal) await moveDeal(deal, activeMobileStage); }}>{stageCards(activeMobileStage).length ? stageCards(activeMobileStage).map(deal => <DealCard key={deal.id} deal={deal} activities={activities} stages={stages} onOpen={onOpenDeal} onMove={moveDeal} />) : <p className="py-12 text-center text-sm text-gray-500">No open deals in this stage.</p>}</div></div></div><div className="hidden gap-4 overflow-x-auto pb-2 md:grid md:auto-cols-[minmax(16rem,1fr)] md:grid-flow-col">{stages.map(stage => { const stageDeals = stageCards(stage); return <section key={stage.id || stage.key} className="min-w-0" onDragOver={event => event.preventDefault()} onDrop={async event => { event.preventDefault(); const dealId = event.dataTransfer.getData('text/plain'); const deal = deals.find(item => item.id === dealId); if (deal) await moveDeal(deal, stage); setDraggedDeal(null); }}><header className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} /><h2 className="truncate text-sm font-bold text-gray-950">{stage.name}</h2></div><span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600">{stageDeals.length}</span></div><div className="mt-3 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500"><span>{stage.probability ?? 0}% probability</span><span>{formatMoney(stageDeals.reduce((sum, deal) => sum + Number(deal.amount || 0), 0), stageDeals[0]?.currency || baseCurrency)}</span></div></header><div className={`mt-3 min-h-[26rem] space-y-3 rounded-2xl border-2 border-dashed p-3 transition ${draggedDeal ? 'border-indigo-300 bg-indigo-50/40' : 'border-gray-200 bg-gray-50/70'}`}>{stageDeals.length ? stageDeals.map(deal => <DealCard key={deal.id} deal={deal} activities={activities} stages={stages} onOpen={onOpenDeal} onMove={moveDeal} />) : <p className="py-12 text-center text-xs text-gray-500">Drop deals here</p>}</div></section>; })}</div></div>;
 }
 
 function DealFormDialog({ deal, lead, pipelines, accounts, contacts, onClose, onSave }) {
@@ -426,7 +440,7 @@ function DealDetailDrawer({ initialDeal, stages, activities, meetings, onClose, 
 
 function Detail({ icon: Icon, label, value }) { return <div className="flex items-start gap-3"><Icon className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden="true" /><div><p className="text-xs font-bold uppercase tracking-wide text-gray-400">{label}</p><p className="mt-1 text-sm font-semibold text-gray-800">{value}</p></div></div>; }
 
-export default function SalesWorkspace({ page, loading = false, error, summary, leads, accounts, contacts, deals, pipelines, activities, meetings, onNavigate, onAddLead, onEditLead, onViewLead, onConvertLead, onCreateDeal, onUpdateDeal, onCreateAccount, onUpdateAccount, onCreateContact, onUpdateContact, onNotify }) {
+export default function SalesWorkspace({ page, loading = false, error, summary, leads, accounts, contacts, deals, pipelines, activities, meetings, workspaceCurrency = 'INR', onNavigate, onAddLead, onEditLead, onViewLead, onConvertLead, onCreateDeal, onUpdateDeal, onCreateAccount, onUpdateAccount, onCreateContact, onUpdateContact, onNotify }) {
   const [dealDialog, setDealDialog] = useState(null);
   const [accountDialog, setAccountDialog] = useState(null);
   const [contactDialog, setContactDialog] = useState(null);
@@ -439,14 +453,14 @@ export default function SalesWorkspace({ page, loading = false, error, summary, 
   const saveContact = async input => { if (contactDialog?.contact) await onUpdateContact(contactDialog.contact.id, input); else await onCreateContact(input); setContactDialog(null); };
   if (loading) return <LoadingState label="Loading sales workspace…" />;
   if (error) return <ErrorState message={error} />;
-  const shared = { leads, accounts, contacts, deals, pipelines, activities, meetings, onNavigate, onNotify };
+  const shared = { leads, accounts, contacts, deals, pipelines, activities, meetings, workspaceCurrency, onNavigate, onNotify };
   return <>
     {page === 'dashboard' && <SalesDashboard {...shared} summary={summary} onOpenDeal={setSelectedDeal} onAddLead={onAddLead} />}
     {page === 'leads' && <LeadList leads={leads} onAddLead={onAddLead} onEditLead={onEditLead} onViewLead={onViewLead} onConvertLead={onConvertLead} />}
     {page === 'contacts' && <ContactList contacts={contacts} accounts={accounts} onCreate={openContactDialog} onEdit={openContactDialog} />}
-    {page === 'accounts' && <AccountList accounts={accounts} onCreate={openAccountDialog} onEdit={openAccountDialog} />}
+    {page === 'accounts' && <AccountList accounts={accounts} workspaceCurrency={workspaceCurrency} onCreate={openAccountDialog} onEdit={openAccountDialog} />}
     {page === 'deals' && <DealList deals={deals} pipelines={pipelines} activities={activities} onCreate={openDealDialog} onOpenDeal={setSelectedDeal} onUpdateDeal={onUpdateDeal} />}
-    {page === 'pipeline' && <SalesPipeline deals={deals} pipelines={pipelines} activities={activities} onOpenDeal={setSelectedDeal} onUpdateDeal={onUpdateDeal} onAddDeal={() => openDealDialog()} />}
+    {page === 'pipeline' && <SalesPipeline deals={deals} pipelines={pipelines} activities={activities} workspaceCurrency={workspaceCurrency} onOpenDeal={setSelectedDeal} onUpdateDeal={onUpdateDeal} onAddDeal={() => openDealDialog()} onNotify={onNotify} />}
     {dealDialog && <DealFormDialog deal={dealDialog.deal} pipelines={pipelines} accounts={accounts} contacts={contacts} onClose={() => setDealDialog(null)} onSave={saveDeal} />}
     {accountDialog && <EntityFormDialog kind="account" record={accountDialog.account} accounts={accounts} onClose={() => setAccountDialog(null)} onSave={saveAccount} />}
     {contactDialog && <EntityFormDialog kind="contact" record={contactDialog.contact} accounts={accounts} onClose={() => setContactDialog(null)} onSave={saveContact} />}

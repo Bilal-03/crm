@@ -2,6 +2,7 @@ import { getDb } from '../server/db.js';
 import { getQueryInteger, json, withApiRoute } from '../server/http.js';
 import { getActiveWorkspace } from '../server/workspaces.js';
 import { canAccessAllRecords } from '../server/authorization.js';
+import { calculateSlaSummary } from '../server/sla.js';
 
 export default withApiRoute({
   methods: ['GET'],
@@ -11,7 +12,7 @@ export default withApiRoute({
     const accessAll = canAccessAllRecords(workspace);
     const trendDays = getQueryInteger(req.query, 'trendDays', 7, 1, 365);
 
-    const [leadSummaryRows, invoiceSummaryRows, meetingSummaryRows, reminderRows, stageRows, leadTrendRows, revenueTrendRows, dealSummaryRows] = await Promise.all([
+    const [leadSummaryRows, invoiceSummaryRows, meetingSummaryRows, reminderRows, stageRows, leadTrendRows, revenueTrendRows, dealSummaryRows, openDealsRows, slaPolicies, slaEvents, activityRows] = await Promise.all([
       sql`
         SELECT
           COUNT(*)::int AS total,
@@ -107,7 +108,34 @@ export default withApiRoute({
         GROUP BY d.currency
         ORDER BY d.currency
       `,
+      sql`
+        SELECT id, status, stage_id, owner_user_id, stage_entered_at, sla_due_at, updated_at, created_at
+        FROM deals
+        WHERE workspace_id = ${workspace.id} AND status = 'open'
+          AND (${accessAll} OR owner_user_id = ${userId})
+      `,
+      sql`SELECT * FROM sla_policies WHERE workspace_id = ${workspace.id} AND is_active`,
+      sql`
+        SELECT event_type, hours_elapsed, created_at FROM sla_events
+        WHERE workspace_id = ${workspace.id}
+          AND (${accessAll} OR owner_user_id = ${userId})
+        ORDER BY created_at DESC LIMIT 200
+      `,
+      sql`
+        SELECT id, type, due_at, completed_at, source_type FROM activities
+        WHERE workspace_id = ${workspace.id}
+          AND (${accessAll} OR owner_user_id = ${userId})
+          AND due_at IS NOT NULL
+      `,
     ]);
+
+    const slaSummary = calculateSlaSummary({
+      deals: openDealsRows,
+      policies: slaPolicies,
+      slaEvents,
+      activities: activityRows,
+    });
+    const overdueActivitiesCount = activityRows.filter(row => !row.completed_at && new Date(row.due_at).getTime() < Date.now()).length;
 
     const leads = leadSummaryRows[0] || {};
     const invoices = invoiceSummaryRows[0] || {};
@@ -132,7 +160,14 @@ export default withApiRoute({
           openPipelineLeads: Number(leads.open_pipeline_leads || 0),
         },
         meetings: { upcoming: Number(meetings.upcoming || 0) },
-        reminders: { overdue: Number(reminderRows[0]?.overdue || 0) },
+        reminders: { overdue: Math.max(Number(reminderRows[0]?.overdue || 0), overdueActivitiesCount) },
+        sla: {
+          adherenceRate: slaSummary.adherenceRate,
+          slippageRate: slaSummary.slippageRate,
+          atRiskCount: slaSummary.atRiskCount,
+          breachedCount: slaSummary.breachedCount,
+          onTrackCount: slaSummary.onTrackCount,
+        },
         invoices: {
           currency: workspace.base_currency,
           total: Number(invoices.total || 0),

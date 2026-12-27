@@ -2,7 +2,7 @@ import { createEmailProvider, providerMessage } from './communications.js';
 import { createNotification } from './notifications.js';
 
 export const AUTOMATION_TRIGGERS = Object.freeze([
-  'lead_created', 'deal_stage_changed', 'activity_overdue', 'invoice_overdue', 'deal_won',
+  'lead_created', 'deal_stage_changed', 'activity_overdue', 'invoice_overdue', 'deal_won', 'sla_at_risk', 'sla_breached',
 ]);
 export const AUTOMATION_ACTIONS = Object.freeze([
   'assign_owner', 'create_activity', 'create_notification', 'send_template_email', 'update_stage',
@@ -79,6 +79,67 @@ export async function materializeScheduledAutomationEvents(sql, { workspaceId = 
       AND i.status NOT IN ('paid', 'cancelled', 'void') AND i.balance_due > 0
       AND (${workspaceId}::uuid IS NULL OR i.workspace_id = ${workspaceId})
     ON CONFLICT (workspace_id, event_key) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO automation_events (
+      workspace_id, event_key, trigger_type, entity_type, entity_id, payload, occurred_at
+    )
+    SELECT d.workspace_id,
+      concat('sla_at_risk:', d.id::text, ':', d.stage_id::text, ':', extract(epoch FROM d.sla_due_at)::bigint),
+      'sla_at_risk', 'deal', d.id,
+      jsonb_build_object(
+        'id', d.id, 'name', d.name, 'amount', d.amount, 'currency', d.currency,
+        'owner_user_id', d.owner_user_id, 'stage_id', d.stage_id, 'sla_due_at', d.sla_due_at,
+        'policy_name', p.name, 'target_hours', p.max_stage_hours, 'escalate_to_role', p.escalate_to_role
+      ), NOW()
+    FROM deals d
+    JOIN sla_policies p
+      ON p.workspace_id = d.workspace_id AND p.stage_id = d.stage_id AND p.is_active
+    WHERE d.status = 'open'
+      AND d.sla_due_at IS NOT NULL
+      AND NOW() < d.sla_due_at
+      AND EXTRACT(EPOCH FROM (NOW() - d.stage_entered_at)) >= (p.max_stage_hours * 3600 * 0.75)
+      AND (${workspaceId}::uuid IS NULL OR d.workspace_id = ${workspaceId})
+    ON CONFLICT (workspace_id, event_key) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO automation_events (
+      workspace_id, event_key, trigger_type, entity_type, entity_id, payload, occurred_at
+    )
+    SELECT d.workspace_id,
+      concat('sla_breached:', d.id::text, ':', d.stage_id::text, ':', extract(epoch FROM d.sla_due_at)::bigint),
+      'sla_breached', 'deal', d.id,
+      jsonb_build_object(
+        'id', d.id, 'name', d.name, 'amount', d.amount, 'currency', d.currency,
+        'owner_user_id', d.owner_user_id, 'stage_id', d.stage_id, 'sla_due_at', d.sla_due_at,
+        'policy_name', p.name, 'target_hours', p.max_stage_hours, 'escalate_to_role', p.escalate_to_role
+      ), d.sla_due_at
+    FROM deals d
+    JOIN sla_policies p
+      ON p.workspace_id = d.workspace_id AND p.stage_id = d.stage_id AND p.is_active
+    WHERE d.status = 'open'
+      AND d.sla_due_at IS NOT NULL
+      AND d.sla_due_at < NOW()
+      AND (${workspaceId}::uuid IS NULL OR d.workspace_id = ${workspaceId})
+    ON CONFLICT (workspace_id, event_key) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO sla_events (
+      workspace_id, deal_id, stage_id, policy_id, event_type,
+      due_at, hours_elapsed, target_hours, owner_user_id
+    )
+    SELECT d.workspace_id, d.id, d.stage_id, p.id, 'stage_sla_breached',
+      d.sla_due_at,
+      ROUND(GREATEST(0, EXTRACT(EPOCH FROM (NOW() - d.stage_entered_at)) / 3600.0)::numeric, 1),
+      p.max_stage_hours, d.owner_user_id
+    FROM deals d
+    JOIN sla_policies p
+      ON p.workspace_id = d.workspace_id AND p.stage_id = d.stage_id AND p.is_active
+    WHERE d.status = 'open'
+      AND d.sla_due_at IS NOT NULL
+      AND d.sla_due_at < NOW()
+      AND (${workspaceId}::uuid IS NULL OR d.workspace_id = ${workspaceId})
+    ON CONFLICT DO NOTHING
   `;
   await sql`
     INSERT INTO automation_jobs (workspace_id, rule_id, event_id)

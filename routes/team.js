@@ -4,6 +4,7 @@ import { getDb } from '../server/db.js';
 import { HttpError, json, withApiRoute } from '../server/http.js';
 import { getActiveWorkspace } from '../server/workspaces.js';
 import { consumeRateLimit } from '../server/rate-limit.js';
+import { enrichMemberEmails } from '../server/members.js';
 
 const ROLES = ['admin', 'member'];
 
@@ -19,11 +20,12 @@ export default withApiRoute({
         const invitations = await sql`SELECT i.id, i.role, i.expires_at, w.name AS workspace_name FROM workspace_invitations i JOIN workspaces w ON w.id = i.workspace_id WHERE lower(i.email) = ${currentEmail} AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > NOW() ORDER BY i.created_at DESC`;
         return json(res, 200, { data: { invitations } });
       }
-      const [members, invitations, workspaces] = await Promise.all([
+      const [rawMembers, invitations, workspaces] = await Promise.all([
         sql`SELECT user_id, email, role, created_at FROM workspace_members WHERE workspace_id = ${workspace.id} ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, created_at`,
         sql`SELECT id, email, role, created_at, expires_at FROM workspace_invitations WHERE workspace_id = ${workspace.id} AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC`,
         sql`SELECT w.id, w.name, w.base_currency, w.timezone, m.role FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id WHERE m.user_id = ${userId} ORDER BY w.created_at`,
       ]);
+      const members = await enrichMemberEmails(sql, workspace.id, rawMembers);
       return json(res, 200, { data: { workspace, members, invitations, workspaces } });
     }
 

@@ -177,7 +177,17 @@ export default function CommunicationsWorkspace({ request, leads = [], accounts 
 
       {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       <section className="grid gap-4 md:grid-cols-2">
-        <IntegrationCard icon={Mail} title="Transactional email" connected={status?.email?.configured} detail={status?.email?.configured ? `${status.email.provider} · ${status.email.fromAddress}` : status?.email?.configurationError || 'Email provider is not configured.'} />
+        <IntegrationCard
+          icon={Mail}
+          title="Transactional email"
+          connected={status?.email?.configured}
+          sandbox={Boolean(status?.email?.sandboxMode)}
+          detail={status?.email?.configured
+            ? (status?.email?.sandboxMode
+              ? `${status.email.provider} · ${status.email.fromAddress} — Sandbox mode restricts delivery to verified account email addresses.`
+              : `${status.email.provider} · ${status.email.fromAddress}`)
+            : status?.email?.configurationError || 'Email provider is not configured.'}
+        />
         <IntegrationCard
           icon={CalendarClock}
           title="Google Calendar"
@@ -227,6 +237,25 @@ function buildTargets({ leads, accounts, contacts, deals }) {
 }
 function parseTarget(value) { const [resource, id] = value.split(':'); return resource && id ? { resource, field: `${resource}_id`, id } : null; }
 function Field({ label, children }) { return <label className="block text-xs font-bold uppercase tracking-wide text-gray-500">{label}{React.cloneElement(children, { className: 'crm-field mt-1 w-full normal-case tracking-normal' })}</label>; }
-function IntegrationCard({ icon: Icon, title, connected, detail, action }) { return <article className={`rounded-2xl border p-5 shadow-sm ${connected ? 'border-emerald-200 bg-emerald-50' : 'border-gray-200 bg-white'}`}><div className="flex items-start gap-3"><span className={`rounded-xl p-2.5 ${connected ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>{connected ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}</span><div><h2 className="font-bold text-gray-950">{title}</h2><p className="mt-1 text-sm leading-6 text-gray-600">{detail}</p><p className={`mt-2 text-xs font-bold uppercase tracking-wide ${connected ? 'text-emerald-700' : 'text-gray-500'}`}>{connected ? 'Connected' : <span className="inline-flex items-center gap-1"><Unplug className="h-3.5 w-3.5" />Not connected</span>}</p>{action}</div></div></article>; }
+function IntegrationCard({ icon: Icon, title, connected, sandbox = false, detail, action }) {
+  const cardTone = !connected ? 'border-gray-200 bg-white' : sandbox ? 'border-amber-200 bg-amber-50/70' : 'border-emerald-200 bg-emerald-50';
+  const iconTone = !connected ? 'bg-gray-100 text-gray-500' : sandbox ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700';
+  const badgeTone = !connected ? 'text-gray-500' : sandbox ? 'text-amber-800' : 'text-emerald-700';
+  return (
+    <article className={`rounded-2xl border p-5 shadow-sm ${cardTone}`}>
+      <div className="flex items-start gap-3">
+        <span className={`rounded-xl p-2.5 ${iconTone}`}>{connected ? (sandbox ? <AlertTriangle className="h-5 w-5" /> : <CheckCircle2 className="h-5 w-5" />) : <Icon className="h-5 w-5" />}</span>
+        <div>
+          <h2 className="font-bold text-gray-950">{title}</h2>
+          <p className="mt-1 text-sm leading-6 text-gray-600">{detail}</p>
+          <p className={`mt-2 text-xs font-bold uppercase tracking-wide ${badgeTone}`}>
+            {connected ? (sandbox ? 'Sandbox Mode' : 'Connected') : <span className="inline-flex items-center gap-1"><Unplug className="h-3.5 w-3.5" />Not connected</span>}
+          </p>
+          {action}
+        </div>
+      </div>
+    </article>
+  );
+}
 function StatusBadge({ status }) { const tone = status === 'failed' ? 'bg-red-50 text-red-700' : status === 'delivered' ? 'bg-emerald-50 text-emerald-700' : status === 'sent' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'; return <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${tone}`}>{status}</span>; }
 function formatDateTime(value) { return value ? new Date(value).toLocaleString() : 'Unknown time'; }

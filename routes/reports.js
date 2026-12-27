@@ -11,6 +11,8 @@ import {
 import { getExplicitReportWindow, getReportWindow, REPORT_DEFINITIONS } from '../server/reporting.js';
 import { getActiveWorkspace } from '../server/workspaces.js';
 import { canAccessAllRecords } from '../server/authorization.js';
+import { enrichMemberEmails, formatMemberLabel } from '../server/members.js';
+import { calculateSlaSummary } from '../server/sla.js';
 
 export default withApiRoute({
   methods: ['GET'],
@@ -22,7 +24,7 @@ export default withApiRoute({
     const window = reportWindow(req.query);
     const { currency, ownerUserId, pipelineId, source } = filters;
 
-    const [summaryRows, currencyRows, stageRows, sourceRows, ownerRows, activityRows, invoiceRows, trendRows] = await Promise.all([
+    const [summaryRows, currencyRows, stageRows, sourceRows, ownerRows, activityRows, invoiceRows, trendRows, slaDealRows, slaPolicies, slaEvents, slaActivities, rawMembers] = await Promise.all([
       sql`
         WITH deal_events AS (
           SELECT d.*,
@@ -256,7 +258,41 @@ export default withApiRoute({
           AND (${source}::text IS NULL OR COALESCE(d.lead_source, 'Unknown') = ${source})
         GROUP BY p.payment_date ORDER BY p.payment_date
       `,
+      sql`
+        SELECT d.id, d.name, d.amount, d.currency, d.status, d.owner_user_id, d.stage_id,
+               d.stage_entered_at, d.sla_due_at, d.updated_at, d.created_at,
+               s.key AS stage_key, s.name AS stage_name
+        FROM deals d
+        JOIN pipeline_stages s ON s.id = d.stage_id AND s.workspace_id = d.workspace_id
+        WHERE d.workspace_id = ${workspace.id} AND d.status = 'open'
+          AND (${ownerUserId}::text IS NULL OR d.owner_user_id = ${ownerUserId})
+          AND (${pipelineId}::uuid IS NULL OR d.pipeline_id = ${pipelineId})
+      `,
+      sql`SELECT * FROM sla_policies WHERE workspace_id = ${workspace.id} AND is_active`,
+      sql`
+        SELECT event_type, hours_elapsed, owner_user_id, created_at FROM sla_events
+        WHERE workspace_id = ${workspace.id}
+          AND (${ownerUserId}::text IS NULL OR owner_user_id = ${ownerUserId})
+          AND created_at >= ${window.startDate}::date AND created_at < ${window.endDateExclusive}::date
+      `,
+      sql`
+        SELECT id, type, due_at, completed_at, source_type FROM activities
+        WHERE workspace_id = ${workspace.id}
+          AND (${ownerUserId}::text IS NULL OR owner_user_id = ${ownerUserId})
+          AND due_at IS NOT NULL
+      `,
+      sql`SELECT user_id, email, role FROM workspace_members WHERE workspace_id = ${workspace.id}`,
     ]);
+
+    const enrichedMembers = await enrichMemberEmails(sql, workspace.id, rawMembers);
+    const memberById = new Map(enrichedMembers.map(member => [member.user_id, member]));
+    const slaSummary = calculateSlaSummary({
+      deals: slaDealRows,
+      policies: slaPolicies,
+      slaEvents,
+      activities: slaActivities,
+      members: enrichedMembers,
+    });
 
     const summary = summaryRows[0] || {};
     const invoices = invoiceRows[0] || {};
@@ -302,7 +338,29 @@ export default withApiRoute({
         conversionRate: Number(row.entered_count) ? Number(row.converted_count) / Number(row.entered_count) * 100 : 0,
       })),
       sourcePerformance: sourceRows.map(row => ({ source: row.source, deals: Number(row.deals), wonDeals: Number(row.won_deals), wonAmount: Number(row.won_amount), revenueCollected: Number(row.revenue_collected) })),
-      ownerPerformance: ownerRows.map(row => ({ ownerUserId: row.owner_user_id, ownerEmail: row.owner_email, openDeals: Number(row.open_deals), openPipeline: Number(row.open_pipeline), wonDeals: Number(row.won_deals), lostDeals: Number(row.lost_deals), wonAmount: Number(row.won_amount), activitiesCreated: Number(row.activities_created), activitiesCompleted: Number(row.activities_completed) })),
+      ownerPerformance: ownerRows.map(row => {
+        const member = memberById.get(row.owner_user_id) || { user_id: row.owner_user_id, email: row.owner_email };
+        return {
+          ownerUserId: row.owner_user_id,
+          ownerEmail: formatMemberLabel(member),
+          openDeals: Number(row.open_deals),
+          openPipeline: Number(row.open_pipeline),
+          wonDeals: Number(row.won_deals),
+          lostDeals: Number(row.lost_deals),
+          wonAmount: Number(row.won_amount),
+          activitiesCreated: Number(row.activities_created),
+          activitiesCompleted: Number(row.activities_completed),
+        };
+      }),
+      slaPerformance: {
+        adherenceRate: slaSummary.adherenceRate,
+        slippageRate: slaSummary.slippageRate,
+        onTrackCount: slaSummary.onTrackCount,
+        atRiskCount: slaSummary.atRiskCount,
+        breachedCount: slaSummary.breachedCount,
+        avgStageHours: slaSummary.avgStageHours,
+        byStage: slaSummary.byStage,
+      },
       revenueTrend: trendRows.map(row => ({ date: String(row.day), revenue: Number(row.revenue) })),
       definitions: REPORT_DEFINITIONS,
       dateSemantics: {

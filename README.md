@@ -1,8 +1,23 @@
 # CRM Pro
 
-> A focused, production-ready CRM for managing leads, customers, sales pipelines, meetings, quotes, and invoices.
+> A focused, production-grade B2B consulting CRM for managing leads, pipelines, SLAs, meetings, quotes, invoices, and payments.
 
-CRM Pro is a full-stack React application designed for small teams that need one place to manage customer relationships and revenue operations. The browser runs a Vite-powered React interface, authentication is handled by Clerk, serverless APIs run on Vercel, and application data is stored in PostgreSQL through Neon.
+**[Explore the Interactive Demo (`/demo`)](https://crm-sepia-chi-24.vercel.app/demo)** — no sign-in required. Uses a client-side fictional Indian B2B consulting dataset (INR ₹ & USD $, GST tax breakdowns, active SLA breaches, stage-transition reminders, and session reset).
+
+CRM Pro is a full-stack React application designed for small B2B teams and consulting practices that need one place to manage customer relationships, SLA discipline, and revenue operations. The browser runs a Vite-powered React interface, authentication is handled by Clerk, serverless APIs run on Vercel, and application data is stored in PostgreSQL through Neon.
+
+## Product & Business Systems Documentation (`docs/`)
+
+| Document | Purpose |
+| --- | --- |
+| [PRD_B2B_Consulting_CRM.md](docs/PRD_B2B_Consulting_CRM.md) | Problem statement, personas, JTBD, functional/NFR acceptance criteria |
+| [Workflows_And_SLA_Design.md](docs/Workflows_And_SLA_Design.md) | Lead-to-Cash & SLA escalation Mermaid diagrams, policy matrix, templates |
+| [Data_Model_ERD.md](docs/Data_Model_ERD.md) | Canonical ERD and incremental unification architecture trade-offs |
+| [KPI_Tree_And_Metrics.md](docs/KPI_Tree_And_Metrics.md) | Revenue KPI tree, metric dictionary, date semantics & anti-gaming guardrails |
+| [Roadmap_RICE_Prioritization.md](docs/Roadmap_RICE_Prioritization.md) | RICE scoring matrix and explicit deferred/cut decisions |
+| [Interview_Defense_And_Resume_Guide.md](docs/Interview_Defense_And_Resume_Guide.md) | Honest resume bullet framing, 10 interview Q&As, 2-min demo script |
+| [CRM_Pro_Brand_Guidelines.md](docs/CRM_Pro_Brand_Guidelines.md) | Visual identity, tokens, typography & accessibility standards |
+| [operations.md](docs/operations.md) | Deployment, backup/rollback, webhook & dead-letter recovery runbook |
 
 ## What it includes
 
@@ -16,7 +31,9 @@ CRM Pro is a full-stack React application designed for small teams that need one
 | Revenue | Versioned quotes, protected invoice lifecycle, payments, credit notes, multi-currency PDFs, delivery history, and audit events |
 | Reporting | Currency-safe forecasts, goals/quotas, pacing, forecast-versus-target, deal outcomes, stage conversion/aging, owner/source performance, and filtered CSV exports |
 | Communications | Internal email compose, reusable templates, idempotent delivery/retry history, CRM timeline logging, and failure notifications |
-| Automations | Trigger-condition-action workflows, idempotent jobs, retry backoff, dead-letter recovery, and audited manager controls |
+| Automations | Trigger-condition-action workflows (incl. `sla_at_risk`/`sla_breached`), 1-click consulting reminder templates, idempotent jobs, retry backoff, dead-letter recovery, and audited manager controls |
+| SLA & Slippage | Per-stage SLA policies, automatic stage-transition reminders, adherence % & follow-up slippage tracking, breach escalation queue, and immutable `sla_events` ledger |
+| Demo Sandbox | Client-side `/demo` workspace with fictional INR/USD B2B consulting data, GST components, zero auth bypass, and instant reset |
 | Authentication | Clerk sign-in with tenant-scoped data access |
 | Notifications | In-app success and error feedback for important actions |
 
@@ -125,7 +142,16 @@ psql "$NEON_DATABASE_URL" -f migrations/011_phase7_google_calendar.sql
 psql "$NEON_DATABASE_URL" -f migrations/012_phase7_completion.sql
 psql "$NEON_DATABASE_URL" -f migrations/013_phase8_automation.sql
 psql "$NEON_DATABASE_URL" -f migrations/014_phase8_security.sql
+psql "$NEON_DATABASE_URL" -f migrations/015_phase9_sla_and_unification.sql
 ```
+
+Optional read-only diagnostic for legacy invoices where `subtotal > 0` and `total_amount = 0`:
+
+```bash
+psql "$NEON_DATABASE_URL" -f scripts/reconcile-legacy-invoices.sql
+```
+
+> **Note on Resend & Clerk Modes:** Using `onboarding@resend.dev` runs Resend in **Sandbox Mode** (only delivers to verified account email addresses; surfaced clearly as an amber badge in `/communications`). Using Clerk `pk_test_`/`sk_test_` keys in deliberate development deployments produces an expected browser notice until a custom production domain is connected.
 
 `schema.sql` is the canonical fresh-database schema and includes the latest team-invitation, reporting, CRM core, productivity, quote-to-cash, and Phase 7 communication structures. The `schema_migrations` table records the reviewed migration versions. Never skip a migration on an existing database.
 
@@ -265,7 +291,8 @@ npm run smoke:fresh-db # Verify the required Phase 2 schema on an isolated datab
 | `/api/email-templates` | GET, POST, PUT, DELETE | Shared workspace email templates with archive-safe lifecycle |
 | `/api/communication-status` | GET | Non-secret provider configuration and connection health |
 | `/api/notifications` | GET, PUT | Current-user notification feed and read/dismiss actions |
-| `/api/automations` | GET, POST, PUT, DELETE | Manager-controlled workflow rules, job visibility, manual runs, and dead-letter retry |
+| `/api/automations` | GET, POST, PUT, DELETE | Manager-controlled workflow rules, 1-click consulting SLA templates, job visibility, manual runs, and dead-letter retry |
+| `/api/sla` | GET, PUT | Per-stage SLA policies, SLA adherence/slippage summaries, breach queue, and immutable `sla_events` ledger |
 | `/api/automation-worker` | GET, POST | Cron-secret protected scheduled-event scan and job worker |
 | `/api/webhooks/resend` | POST | Signature-verified provider delivery-state callbacks |
 | `/api/integrations/google-calendar/connect` | POST | Starts state-bound Google OAuth authorization |

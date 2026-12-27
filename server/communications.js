@@ -21,10 +21,12 @@ export function createEmailProvider(env = process.env) {
   }
 
   const resend = new Resend(env.RESEND_API_KEY);
+  const sandboxMode = /onboarding@resend\.dev/i.test(fromAddress);
   return {
     name: 'resend',
     fromAddress,
     configured: true,
+    sandboxMode,
     configurationError: null,
     async send({ recipient, subject, bodyText, bodyHtml, idempotencyKey }) {
       let response;
@@ -69,6 +71,7 @@ function unavailableProvider(name, fromAddress, configurationError) {
     name,
     fromAddress,
     configured: false,
+    sandboxMode: false,
     configurationError,
     async send() {
       throw new CommunicationProviderError('provider_not_configured', configurationError);

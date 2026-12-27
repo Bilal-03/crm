@@ -6,6 +6,7 @@ export const APP_ROUTES = Object.freeze([
   { id: 'deals', path: '/sales/deals' },
   { id: 'pipeline', path: '/sales/pipeline' },
   { id: 'activities', path: '/activities' },
+  { id: 'sla', path: '/sla' },
   { id: 'communications', path: '/communications' },
   { id: 'automations', path: '/automations' },
   { id: 'meetings', path: '/meetings' },
@@ -32,10 +33,18 @@ const routeByPath = new Map([
   ...LEGACY_ROUTES.map(route => [route.path, { id: route.id, path: pathForPage(route.id) }]),
 ]);
 
-export function pathForPage(page) {
-  return routeById.get(page)?.path || routeById.get('dashboard').path;
+export function pathForPage(page, { demo = false } = {}) {
+  const basePath = routeById.get(page)?.path || routeById.get('dashboard').path;
+  return demo ? `/demo${basePath}` : basePath;
 }
 
-export function pageFromPathname(pathname) {
-  return routeByPath.get(pathname)?.id || 'dashboard';
+export function pageFromPathname(pathname = '') {
+  const normalized = pathname.startsWith('/demo')
+    ? pathname.slice('/demo'.length) || '/dashboard'
+    : pathname;
+  return routeByPath.get(normalized)?.id || 'dashboard';
+}
+
+export function isDemoPathname(pathname = '') {
+  return pathname === '/demo' || pathname.startsWith('/demo/');
 }

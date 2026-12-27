@@ -22,6 +22,7 @@ export default withApiRoute({
       email: {
         provider: provider.name,
         configured: provider.configured,
+        sandboxMode: Boolean(provider.sandboxMode),
         fromAddress: provider.fromAddress || null,
         configurationError: provider.configured ? null : provider.configurationError,
       },

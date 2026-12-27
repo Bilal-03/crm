@@ -51,7 +51,7 @@ export default withApiRoute({
       }, 'created', 'desc', 'id');
       const rows = await sql`
         SELECT * FROM (
-          SELECT i.id, i.customer_id, i.deal_id, i.quote_id, i.invoice_number,
+          SELECT i.id, i.customer_id, i.account_id, i.contact_id, i.deal_id, i.quote_id, i.invoice_number,
                  i.invoice_date, i.due_date,
                  CASE
                    WHEN i.status IN ('cancelled', 'void', 'paid', 'partial') THEN i.status
@@ -64,10 +64,14 @@ export default withApiRoute({
                  i.discount_amount, i.total_amount, i.amount_paid, i.credited_amount,
                  i.balance_due, i.sent_at, i.voided_at, i.cancelled_at, i.created_at,
                  i.updated_at, i.paid_at, c.name AS customer_name,
-                 c.company AS customer_company, d.name AS deal_name,
+                 c.company AS customer_company,
+                 a.name AS account_name, ct.name AS contact_name,
+                 d.name AS deal_name,
                  q.quote_number, COUNT(*) OVER() AS __total_count
           FROM invoices i
           JOIN customers c ON c.id = i.customer_id AND c.workspace_id = i.workspace_id
+          LEFT JOIN accounts a ON a.id = i.account_id AND a.workspace_id = i.workspace_id
+          LEFT JOIN contacts ct ON ct.id = i.contact_id AND ct.workspace_id = i.workspace_id
           LEFT JOIN deals d ON d.id = i.deal_id AND d.workspace_id = i.workspace_id
           LEFT JOIN quotes q ON q.id = i.quote_id AND q.workspace_id = i.workspace_id
           WHERE i.workspace_id = ${workspace.id}
@@ -107,13 +111,14 @@ export default withApiRoute({
       await sql.transaction([
         sql`
           INSERT INTO invoices (
-            id, workspace_id, user_id, customer_id, deal_id, quote_id, invoice_number,
+            id, workspace_id, user_id, customer_id, account_id, contact_id, deal_id, quote_id, invoice_number,
             invoice_date, due_date, status, currency, items, notes, terms, subtotal,
             tax_mode, tax_rate, tax_amount, discount_type, discount_value,
             discount_amount, total_amount, amount_paid, credited_amount, balance_due,
             created_by, updated_by
           ) VALUES (
-            ${invoiceId}, ${workspace.id}, ${userId}, ${input.customer_id}, ${input.deal_id ?? null},
+            ${invoiceId}, ${workspace.id}, ${userId}, ${input.customer_id},
+            ${input.account_id ?? null}, ${input.contact_id ?? null}, ${input.deal_id ?? null},
             ${input.quote_id ?? null}, ${invoiceNumber}, ${input.invoice_date}, ${input.due_date},
             'draft', ${currency}, ${JSON.stringify(totals.items)}, ${input.notes ?? null},
             ${input.terms ?? workspace.default_invoice_terms ?? null}, ${totals.subtotal},
@@ -168,7 +173,8 @@ export default withApiRoute({
       const queries = [
         sql`
           UPDATE invoices SET
-            customer_id = ${merged.customer_id}, deal_id = ${merged.deal_id ?? null},
+            customer_id = ${merged.customer_id}, account_id = ${merged.account_id ?? null},
+            contact_id = ${merged.contact_id ?? null}, deal_id = ${merged.deal_id ?? null},
             quote_id = ${merged.quote_id ?? null}, invoice_date = ${merged.invoice_date},
             due_date = ${merged.due_date}, currency = ${merged.currency || workspace.base_currency},
             items = ${JSON.stringify(totals.items)}, notes = ${merged.notes ?? null},
@@ -242,6 +248,14 @@ async function assertInvoiceAccess(sql, workspaceId, invoiceId, userId, accessAl
 async function assertInvoiceReferences(sql, workspaceId, input) {
   const customers = await sql`SELECT id FROM customers WHERE id = ${input.customer_id} AND workspace_id = ${workspaceId}`;
   if (!customers[0]) throw new HttpError(400, 'invalid_reference', 'Customer does not exist in this workspace.');
+  if (input.account_id) {
+    const accounts = await sql`SELECT id FROM accounts WHERE id = ${input.account_id} AND workspace_id = ${workspaceId}`;
+    if (!accounts[0]) throw new HttpError(400, 'invalid_reference', 'Account does not exist in this workspace.');
+  }
+  if (input.contact_id) {
+    const contacts = await sql`SELECT id FROM contacts WHERE id = ${input.contact_id} AND workspace_id = ${workspaceId}`;
+    if (!contacts[0]) throw new HttpError(400, 'invalid_reference', 'Contact does not exist in this workspace.');
+  }
   if (input.deal_id) {
     const deals = await sql`SELECT id FROM deals WHERE id = ${input.deal_id} AND workspace_id = ${workspaceId}`;
     if (!deals[0]) throw new HttpError(400, 'invalid_reference', 'Deal does not exist in this workspace.');

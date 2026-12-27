@@ -84,6 +84,8 @@ export const REPORT_DEFINITIONS = Object.freeze({
   revenueCollected: 'Settled payment events whose payment date falls in the selected period.',
   stageConversion: 'Deals entering a stage in the selected period that later exited that same stage by the period end.',
   stageAge: 'Calendar days since the latest stage-entry event for currently open deals.',
+  slaAdherence: 'Percentage of evaluated stage transitions completed within the configured stage SLA target.',
+  followUpSlippage: 'Percentage of due actionable follow-up activities completed late or currently overdue.',
 });
 
 export function calculateReportMetrics({ leads = [], invoices = [], meetings = [] }, window) {

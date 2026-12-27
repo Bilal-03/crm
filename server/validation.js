@@ -33,11 +33,18 @@ export function validateMeeting(body, { partial = false, current = null } = {}) 
   const input = object(body);
   const result = {};
 
-  assign(result, 'lead_id', uuid(input, 'lead_id', { required: !partial, nullable: true }));
+  assign(result, 'lead_id', uuid(input, 'lead_id', { nullable: true }));
+  assign(result, 'deal_id', uuid(input, 'deal_id', { nullable: true }));
+  assign(result, 'account_id', uuid(input, 'account_id', { nullable: true }));
+  assign(result, 'contact_id', uuid(input, 'contact_id', { nullable: true }));
   assign(result, 'title', string(input, 'title', { required: !partial, min: 1, max: 200, trim: true }));
   assign(result, 'date_time', dateTime(input, 'date_time', { required: !partial }));
   assign(result, 'end_time', nullableDateTime(input, 'end_time'));
   assign(result, 'notes', nullableString(input, 'notes', 10_000));
+
+  if (!partial && !result.lead_id && !result.deal_id && !result.account_id && !result.contact_id) {
+    invalid('lead_id', 'at least one related lead, deal, account, or contact is required');
+  }
 
   const start = result.date_time ?? current?.date_time;
   const end = Object.prototype.hasOwnProperty.call(result, 'end_time') ? result.end_time : current?.end_time;
@@ -317,6 +324,8 @@ export function validateInvoice(body, { partial = false, allowAmountPaid = true 
   const result = {};
 
   assign(result, 'customer_id', uuid(input, 'customer_id', { required: !partial }));
+  assign(result, 'account_id', uuid(input, 'account_id', { nullable: true }));
+  assign(result, 'contact_id', uuid(input, 'contact_id', { nullable: true }));
   assign(result, 'deal_id', uuid(input, 'deal_id', { nullable: true }));
   assign(result, 'quote_id', uuid(input, 'quote_id', { nullable: true }));
   assign(result, 'invoice_number', string(input, 'invoice_number', { min: 1, max: 64, trim: true }));

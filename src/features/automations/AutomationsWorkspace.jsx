@@ -2,12 +2,16 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Archive, CheckCircle2, Pause, Play, Plus, RefreshCw, RotateCcw, Workflow } from 'lucide-react';
 import { ErrorState, LoadingState } from '../../components/ui/ResourceState.jsx';
 
+import { formatMemberLabel } from '../../lib/format.js';
+
 const TRIGGERS = [
   ['lead_created', 'Lead created'],
   ['deal_stage_changed', 'Deal stage changed'],
   ['activity_overdue', 'Activity overdue'],
   ['invoice_overdue', 'Invoice overdue'],
   ['deal_won', 'Deal won'],
+  ['sla_at_risk', 'SLA at risk (≥75%)'],
+  ['sla_breached', 'SLA breached'],
 ];
 const ACTIONS = [
   ['assign_owner', 'Assign owner'],
@@ -86,6 +90,18 @@ export default function AutomationsWorkspace({ request, members = [], pipelines 
     finally { setSaving(false); }
   };
 
+  const installTemplates = async () => {
+    setSaving(true);
+    try {
+      const result = await request('/automations', { method: 'PUT', body: { action: 'install_templates' } });
+      onNotify?.(result.installedCount > 0
+        ? `Installed ${result.installedCount} consulting SLA reminder rule(s).`
+        : 'All consulting SLA reminder rules are already active.');
+      await load();
+    } catch (installError) { onNotify?.(installError.message || 'Templates could not be installed.', 'error'); }
+    finally { setSaving(false); }
+  };
+
   const retry = async job => {
     try {
       await request('/automations', { method: 'PUT', body: { action: 'retry_job', job_id: job.id } });
@@ -103,7 +119,7 @@ export default function AutomationsWorkspace({ request, members = [], pipelines 
   return <div className="space-y-6">
     <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div><p className="text-xs font-bold uppercase tracking-[0.18em] text-indigo-600">Workflow engine</p><h1 className="mt-2 text-3xl font-bold tracking-tight text-gray-950">Automations</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-gray-600">Run constrained trigger → condition → action workflows with idempotent jobs, retry backoff and visible dead letters.</p></div>
-      <div className="flex gap-2"><button type="button" onClick={load} className="crm-btn crm-btn-secondary"><RefreshCw className="h-4 w-4" />Refresh</button>{data?.canManage && <button type="button" disabled={saving} onClick={runNow} className="crm-btn crm-btn-primary"><Play className="h-4 w-4" />Run now</button>}</div>
+      <div className="flex flex-wrap gap-2"><button type="button" onClick={load} className="crm-btn crm-btn-secondary"><RefreshCw className="h-4 w-4" />Refresh</button>{data?.canManage && <><button type="button" disabled={saving} onClick={installTemplates} className="crm-btn crm-btn-secondary"><Plus className="h-4 w-4" />Install SLA templates</button><button type="button" disabled={saving} onClick={runNow} className="crm-btn crm-btn-primary"><Play className="h-4 w-4" />Run now</button></>}</div>
     </header>
     {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
@@ -132,7 +148,7 @@ export default function AutomationsWorkspace({ request, members = [], pipelines 
 
     {data?.canManage && <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
       <div className="border-b border-gray-200 p-5"><h2 className="text-lg font-bold text-gray-950">Change audit</h2><p className="mt-1 text-sm text-gray-500">Manager-only rule and recovery history with request IDs for incident correlation.</p></div>
-      <div className="divide-y divide-gray-100">{audit.length ? audit.map(event => <article key={event.id} className="p-5"><p className="font-semibold text-gray-900">{event.action}</p><p className="mt-1 text-xs text-gray-500">{new Date(event.created_at).toLocaleString()} · actor {event.actor_user_id || 'system'}{event.request_id ? ` · request ${event.request_id}` : ''}</p></article>) : <p className="p-10 text-center text-sm text-gray-500">No automation changes recorded.</p>}</div>
+      <div className="divide-y divide-gray-100">{audit.length ? audit.map(event => <article key={event.id} className="p-5"><p className="font-semibold text-gray-900">{event.action}</p><p className="mt-1 text-xs text-gray-500">{new Date(event.created_at).toLocaleString()} · actor {formatMemberLabel(event.actor_email || event.actor_user_id, 'system')}{event.request_id ? ` · request ${event.request_id}` : ''}</p></article>) : <p className="p-10 text-center text-sm text-gray-500">No automation changes recorded.</p>}</div>
     </section>}
   </div>;
 }
@@ -145,7 +161,7 @@ function ActionFields({ form, setForm, members, templates, stages }) {
   return <Field label="Deal stage"><select required value={form.stage_id} onChange={event => update(setForm, 'stage_id', event.target.value)}><option value="">Select stage</option>{stages.map(stage => <option key={stage.id} value={stage.id}>{stage.pipelineName} · {stage.name}</option>)}</select></Field>;
 }
 
-function MemberField({ label, value, onChange, members, required = false }) { return <Field label={label}><select required={required} value={value} onChange={event => onChange(event.target.value)}><option value="">{required ? 'Select member' : 'Use event owner'}</option>{members.map(member => <option key={member.user_id} value={member.user_id}>{member.email || member.user_id} · {member.role}</option>)}</select></Field>; }
+function MemberField({ label, value, onChange, members, required = false }) { return <Field label={label}><select required={required} value={value} onChange={event => onChange(event.target.value)}><option value="">{required ? 'Select member' : 'Use event owner'}</option>{members.map(member => <option key={member.user_id} value={member.user_id}>{formatMemberLabel(member)} · {member.role}</option>)}</select></Field>; }
 function Field({ label, children }) { return <label className="block text-xs font-bold uppercase tracking-wide text-gray-500">{label}{React.cloneElement(children, { className: 'crm-field mt-1 w-full normal-case tracking-normal' })}</label>; }
 function Status({ status }) { return <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${status === 'active' ? 'bg-emerald-50 text-emerald-700' : status === 'paused' ? 'bg-amber-50 text-amber-700' : 'bg-gray-100 text-gray-600'}`}>{status}</span>; }
 function JobStatus({ status }) { const good = status === 'succeeded'; return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${good ? 'bg-emerald-50 text-emerald-700' : status === 'dead_letter' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>{good && <CheckCircle2 className="h-3 w-3" />}{status}</span>; }

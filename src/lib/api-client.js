@@ -11,66 +11,63 @@ export class ApiClientError extends Error {
 }
 
 export function createApiClient(getToken, { timeoutMs = DEFAULT_TIMEOUT_MS, workspaceId = null } = {}) {
-  return {
-    async request(endpoint, options = {}) {
-      const { includeMeta = false, ...requestOptions } = options;
-      const token = await getToken();
-      if (!token) throw new ApiClientError('Your session has expired. Please sign in again.', { status: 401, code: 'unauthorized' });
+  const request = async (endpoint, options = {}) => {
+    const { includeMeta = false, ...requestOptions } = options;
+    const token = await getToken();
+    if (!token) throw new ApiClientError('Your session has expired. Please sign in again.', { status: 401, code: 'unauthorized' });
 
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), timeoutMs);
-      const body = requestOptions.body && typeof requestOptions.body !== 'string'
-        ? JSON.stringify(requestOptions.body)
-        : requestOptions.body;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const body = requestOptions.body && typeof requestOptions.body !== 'string'
+      ? JSON.stringify(requestOptions.body)
+      : requestOptions.body;
 
-      try {
-        const response = await fetch(`/api${endpoint}`, {
-          ...requestOptions,
-          body,
-          signal: controller.signal,
-          headers: {
-            Accept: 'application/json',
-            ...(body ? { 'Content-Type': 'application/json' } : {}),
-            Authorization: `Bearer ${token}`,
-            ...(workspaceId ? { 'X-Workspace-Id': workspaceId } : {}),
-            ...requestOptions.headers,
-          },
+    try {
+      const response = await fetch(`/api${endpoint}`, {
+        ...requestOptions,
+        body,
+        signal: controller.signal,
+        headers: {
+          Accept: 'application/json',
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+          Authorization: `Bearer ${token}`,
+          ...(workspaceId ? { 'X-Workspace-Id': workspaceId } : {}),
+          ...requestOptions.headers,
+        },
+      });
+
+      if (response.status === 204) return null;
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = payload?.error;
+        throw new ApiClientError(error?.message || 'The request could not be completed.', {
+          status: response.status,
+          code: error?.code,
+          requestId: error?.requestId || response.headers.get('x-request-id'),
         });
-
-        if (response.status === 204) return null;
-        const payload = await response.json().catch(() => null);
-        if (!response.ok) {
-          const error = payload?.error;
-          throw new ApiClientError(error?.message || 'The request could not be completed.', {
-            status: response.status,
-            code: error?.code,
-            requestId: error?.requestId || response.headers.get('x-request-id'),
-          });
-        }
-        if (includeMeta) return payload;
-        const data = payload?.data ?? payload;
-        if (payload?.pagination && data && typeof data === 'object') {
-          Object.defineProperty(data, 'pagination', {
-            value: payload.pagination,
-            enumerable: false,
-            configurable: true,
-          });
-        }
-        return data;
-      } catch (error) {
-        if (error?.name === 'AbortError') {
-          throw new ApiClientError('The request timed out. Please try again.', { code: 'timeout' });
-        }
-        if (error instanceof ApiClientError) throw error;
-        throw new ApiClientError('The service is temporarily unreachable. Please try again.');
-      } finally {
-        clearTimeout(timeout);
       }
-    },
-    async requestPage(endpoint, options = {}) {
-      return this.request(endpoint, { ...options, includeMeta: true });
-    },
+      if (includeMeta) return payload;
+      const data = payload?.data ?? payload;
+      if (payload?.pagination && data && typeof data === 'object') {
+        Object.defineProperty(data, 'pagination', {
+          value: payload.pagination,
+          enumerable: false,
+          configurable: true,
+        });
+      }
+      return data;
+    } catch (error) {
+      if (error?.name === 'AbortError') {
+        throw new ApiClientError('The request timed out. Please try again.', { code: 'timeout' });
+      }
+      if (error instanceof ApiClientError) throw error;
+      throw new ApiClientError('The service is temporarily unreachable. Please try again.');
+    } finally {
+      clearTimeout(timeout);
+    }
   };
+  const requestPage = async (endpoint, options = {}) => request(endpoint, { ...options, includeMeta: true });
+  return { request, requestPage };
 }
 
 export async function fetchAllPages(client, endpoint, options = {}) {

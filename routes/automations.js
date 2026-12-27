@@ -3,6 +3,33 @@ import { AUTOMATION_ACTIONS, AUTOMATION_TRIGGERS, materializeScheduledAutomation
 import { getPagination, getQueryEnum, getRequiredId, HttpError, json, noContent, withApiRoute } from '../server/http.js';
 import { getActiveWorkspace } from '../server/workspaces.js';
 import { consumeRateLimit } from '../server/rate-limit.js';
+import { enrichMemberEmails } from '../server/members.js';
+
+const CONSULTING_AUTOMATION_TEMPLATES = Object.freeze([
+  {
+    name: 'New Lead → First-Response SLA Task',
+    trigger_type: 'lead_created',
+    conditions: { all: [] },
+    actions: [{ type: 'create_activity', activity_type: 'call', subject: 'First response within 4h SLA', priority: 'high', due_in_hours: 4 }],
+  },
+  {
+    name: 'Stage Transition → Follow-up Reminder',
+    trigger_type: 'deal_stage_changed',
+    conditions: { all: [] },
+    actions: [
+      { type: 'create_activity', activity_type: 'follow_up', subject: 'Confirm next steps after stage move', priority: 'high', due_in_hours: 48 },
+      { type: 'create_notification', title: 'Deal stage updated — follow-up scheduled', body: 'A 48-hour follow-up reminder was added to prevent slippage.' },
+    ],
+  },
+  {
+    name: 'SLA Breach → Manager Escalation',
+    trigger_type: 'sla_breached',
+    conditions: { all: [] },
+    actions: [
+      { type: 'create_notification', title: 'Stage SLA breached', body: 'An open deal exceeded its configured stage SLA and needs review.' },
+    ],
+  },
+]);
 
 export default withApiRoute({
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
@@ -29,7 +56,7 @@ export default withApiRoute({
         FROM audit_events WHERE workspace_id = ${workspace.id}
         ORDER BY created_at DESC, id DESC LIMIT 50
       ` : Promise.resolve([]);
-      const [rules, jobs, audit] = await Promise.all([
+      const [rules, jobs, audit, rawMembers] = await Promise.all([
         sql`
           SELECT rule.*,
             COUNT(job.id)::int AS run_count,
@@ -45,11 +72,18 @@ export default withApiRoute({
         `,
         jobsQuery,
         auditQuery,
+        sql`SELECT user_id, email, role FROM workspace_members WHERE workspace_id = ${workspace.id}`,
       ]);
+      const members = await enrichMemberEmails(sql, workspace.id, rawMembers);
+      const emailById = new Map(members.map(member => [member.user_id, member.email || 'Workspace Member']));
+      const enrichedAudit = audit.map(entry => ({
+        ...entry,
+        actor_email: entry.actor_user_id ? (emailById.get(entry.actor_user_id) || 'Workspace Member') : 'system',
+      }));
       return json(res, 200, { data: {
         rules,
         jobs,
-        audit,
+        audit: enrichedAudit,
         capabilities: { triggers: AUTOMATION_TRIGGERS, actions: AUTOMATION_ACTIONS },
         canManage,
       } });
@@ -63,6 +97,30 @@ export default withApiRoute({
       await materializeScheduledAutomationEvents(sql, { workspaceId: workspace.id });
       const results = await processAutomationJobs(sql, { limit: 25, workspaceId: workspace.id });
       return json(res, 200, { data: { processed: results.length, results } });
+    }
+    if (req.body?.action === 'install_templates') {
+      const existing = await sql`
+        SELECT name FROM automation_rules WHERE workspace_id = ${workspace.id} AND status <> 'archived'
+      `;
+      const existingNames = new Set(existing.map(row => row.name));
+      const installed = [];
+      for (const template of CONSULTING_AUTOMATION_TEMPLATES) {
+        if (existingNames.has(template.name)) continue;
+        const rows = await sql`
+          INSERT INTO automation_rules (
+            workspace_id, name, trigger_type, conditions, actions, status, created_by, updated_by
+          ) VALUES (
+            ${workspace.id}, ${template.name}, ${template.trigger_type},
+            ${JSON.stringify(template.conditions)}::jsonb,
+            ${JSON.stringify(template.actions)}::jsonb, 'active', ${userId}, ${userId}
+          ) RETURNING *
+        `;
+        if (rows[0]) {
+          installed.push(rows[0]);
+          await audit(sql, workspace.id, userId, requestId, 'automation.template_installed', rows[0].id, null, rows[0]);
+        }
+      }
+      return json(res, 201, { data: { installedCount: installed.length, installed } });
     }
     if (req.method === 'POST') {
       const input = validateRule(req.body);

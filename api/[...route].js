@@ -35,6 +35,7 @@ import reportExport from '../routes/reports/export.js';
 import savedViews from '../routes/saved-views.js';
 import search from '../routes/search.js';
 import sendInvoiceEmail from '../routes/send-invoice-email.js';
+import sla from '../routes/sla.js';
 import team from '../routes/team.js';
 import emailTemplates from '../routes/email-templates.js';
 import automations from '../routes/automations.js';
@@ -77,6 +78,7 @@ const routeHandlers = {
   'saved-views': savedViews,
   search,
   'send-invoice-email': sendInvoiceEmail,
+  sla,
   team,
   'email-templates': emailTemplates,
   automations,

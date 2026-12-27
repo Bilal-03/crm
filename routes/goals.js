@@ -13,6 +13,7 @@ import {
 } from '../server/http.js';
 import { validateSalesGoal } from '../server/validation.js';
 import { getActiveWorkspace } from '../server/workspaces.js';
+import { enrichMemberEmails, formatMemberLabel } from '../server/members.js';
 
 export default withApiRoute({
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
@@ -24,6 +25,7 @@ export default withApiRoute({
       const pagination = getPagination(req.query);
       const state = getQueryEnum(req.query, 'state', ['active', 'archived', 'all']) || 'active';
       const owner = getQueryString(req.query, 'owner', 256);
+      const isManager = ['owner', 'admin'].includes(workspace.role);
       const ownerUserId = owner === 'me' ? userId : owner;
       const rows = await sql`
         WITH goal_scope AS (
@@ -33,6 +35,7 @@ export default withApiRoute({
             ON member.workspace_id = g.workspace_id AND member.user_id = g.owner_user_id
           WHERE g.workspace_id = ${workspace.id}
             AND (${state} = 'all' OR g.status = ${state})
+            AND (${isManager} OR g.scope = 'team' OR g.owner_user_id = ${userId})
             AND (${ownerUserId}::text IS NULL OR g.owner_user_id = ${ownerUserId})
           ORDER BY g.period_end DESC, g.created_at DESC, g.id DESC
           LIMIT ${pagination.pageSize} OFFSET ${pagination.offset}
@@ -111,10 +114,15 @@ export default withApiRoute({
         ORDER BY g.period_end DESC, g.created_at DESC, g.id DESC
       `;
       const result = stripTotalCount(rows);
+      const hydrated = await enrichMemberEmails(
+        sql,
+        workspace.id,
+        result.data.map(row => ({ ...row, user_id: row.owner_user_id, email: row.owner_email })),
+      );
       return json(res, 200, {
-        ...paginated(result.data.map(mapGoal), pagination, result.total),
+        ...paginated(hydrated.map((row, idx) => mapGoal({ ...result.data[idx], owner_email: formatMemberLabel(row, 'Team') })), pagination, result.total),
         definitions: GOAL_METRICS,
-        permissions: { canManage: ['owner', 'admin'].includes(workspace.role) },
+        permissions: { canManage: isManager },
       });
     }
 
@@ -198,8 +206,20 @@ function mapGoal(row) {
   } = row;
   return {
     ...goal,
+    period_start: toDateOnly(goal.period_start),
+    period_end: toDateOnly(goal.period_end),
     target_value: Number(goal.target_value),
-    progress: calculateGoalProgress(goal, { actual: actualValue, forecast: forecastValue }, asOfDate),
+    progress: calculateGoalProgress(
+      { ...goal, period_start: toDateOnly(goal.period_start), period_end: toDateOnly(goal.period_end) },
+      { actual: actualValue, forecast: forecastValue },
+      toDateOnly(asOfDate),
+    ),
     metricDefinition: GOAL_METRICS[goal.metric],
   };
+}
+
+function toDateOnly(value) {
+  if (!value) return value;
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value).slice(0, 10);
 }
