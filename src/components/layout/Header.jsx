@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Menu, Search, User } from 'lucide-react';
+import { AlertCircle, ChevronDown, Menu, Search, User } from 'lucide-react';
 import { BrandLogo } from '../brand/BrandLogo.jsx';
 import { NotificationCenter } from './NotificationCenter.jsx';
 
@@ -39,16 +39,19 @@ export function Header({
 
         <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
           {workspaces.length > 0 && (
-            <select
-              aria-label="Active workspace"
-              value={activeWorkspaceId || ''}
-              onChange={event => onSelectWorkspace(event.target.value)}
-              className="hidden h-10 max-w-56 shrink-0 truncate rounded-lg border border-[#D9E5EC] bg-white px-3 pr-8 text-sm font-semibold text-[#0F2438] md:block"
-            >
-              {workspaces.map(workspace => (
-                <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-              ))}
-            </select>
+            <div className="relative hidden max-w-52 shrink-0 md:block lg:max-w-64 xl:max-w-72">
+              <select
+                aria-label="Active workspace"
+                value={activeWorkspaceId || ''}
+                onChange={event => onSelectWorkspace(event.target.value)}
+                className="h-10 w-full cursor-pointer appearance-none truncate rounded-lg border border-[#D9E5EC] bg-white pl-3 pr-8 text-sm font-semibold text-[#0F2438] outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#14B8A6]/30"
+              >
+                {workspaces.map(workspace => (
+                  <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#627D98]" aria-hidden="true" />
+            </div>
           )}
           <div className="relative hidden min-w-0 max-w-xl flex-1 md:block">
             <label className="sr-only" htmlFor="global-crm-search">Search CRM</label>
