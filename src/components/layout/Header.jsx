@@ -50,7 +50,7 @@ export function Header({
                   aria-label="Active workspace"
                   value={activeWorkspaceId || ''}
                   onChange={event => onSelectWorkspace(event.target.value)}
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0 outline-none"
+                  className="absolute inset-0 h-full w-full min-w-0 max-w-full cursor-pointer appearance-none overflow-hidden opacity-0 outline-none"
                 >
                   {workspaces.map(workspace => (
                     <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
