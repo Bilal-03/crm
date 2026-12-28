@@ -116,29 +116,43 @@ export function TeamSettingsPage({
       <section className="overflow-hidden rounded-2xl border border-[#D9E5EC] bg-white shadow-sm">
         <div className="border-b border-[#D9E5EC] p-5"><h2 className="text-lg font-bold text-[#0F2438]">Members</h2></div>
         <div className="divide-y divide-slate-100">
-          {teamData.members.map(member => (
-            <div key={member.user_id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <p className="font-semibold text-[#0F2438]">
-                  {formatMemberLabel(member, member.user_id === user?.id ? user?.primaryEmailAddress?.emailAddress : 'Workspace Member')}
-                </p>
-                <p className="text-xs capitalize text-[#627D98]">{member.role}</p>
-              </div>
-              {member.role !== 'owner' && canManage && (
-                <div className="flex gap-2">
-                  {isOwner && (
-                    <select aria-label={`Role for ${formatMemberLabel(member)}`} value={member.role} onChange={e => onChangeRole(member.user_id, e.target.value)} className="crm-field py-2">
-                      <option value="admin">Admin</option>
-                      <option value="member">Member</option>
-                    </select>
-                  )}
-                  <button type="button" onClick={() => onRemove(member.user_id)} className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50">
-                    <UserMinus className="h-4 w-4" aria-hidden="true" /> Remove
-                  </button>
+          {teamData.members.map(member => {
+            const displayName = member.display_name || (member.user_id === user?.id ? user?.fullName : null);
+            const fallbackLabel = formatMemberLabel(
+              member,
+              member.user_id === user?.id ? user?.primaryEmailAddress?.emailAddress : 'Workspace Member',
+            );
+            const primaryLabel = displayName || fallbackLabel;
+            const memberEmail = member.email && member.email.includes('@')
+              ? member.email
+              : (member.user_id === user?.id ? user?.primaryEmailAddress?.emailAddress : null);
+            const showSecondaryEmail = Boolean(displayName && memberEmail && memberEmail !== primaryLabel);
+
+            return (
+              <div key={member.user_id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="font-semibold text-[#0F2438]">{primaryLabel}</p>
+                  <p className="text-xs text-[#627D98]">
+                    {showSecondaryEmail ? `${memberEmail} · ` : ''}
+                    <span className="capitalize">{member.role}</span>
+                  </p>
                 </div>
-              )}
-            </div>
-          ))}
+                {member.role !== 'owner' && canManage && (
+                  <div className="flex gap-2">
+                    {isOwner && (
+                      <select aria-label={`Role for ${primaryLabel}`} value={member.role} onChange={e => onChangeRole(member.user_id, e.target.value)} className="crm-field py-2">
+                        <option value="admin">Admin</option>
+                        <option value="member">Member</option>
+                      </select>
+                    )}
+                    <button type="button" onClick={() => onRemove(member.user_id)} className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50">
+                      <UserMinus className="h-4 w-4" aria-hidden="true" /> Remove
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 

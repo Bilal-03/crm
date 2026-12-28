@@ -1,7 +1,7 @@
 import { calculateSlaSummary, computeSlaStatus, DEFAULT_CONSULTING_SLA_POLICIES } from '../../server/sla.js';
 import { REPORT_DEFINITIONS } from '../../server/reporting.js';
 import { GOAL_METRICS, calculateGoalProgress } from '../../server/goals.js';
-import { createDemoState, DEMO_PIPELINE_ID } from './demo-data.js';
+import { createDemoState, DEMO_PIPELINE_ID, DEMO_USER } from './demo-data.js';
 
 function randomId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
@@ -79,7 +79,7 @@ function buildReports(state, query) {
   const hydratedDeals = state.deals.map(d => hydrateDeal(state, d));
   const scopedDeals = hydratedDeals.filter(d => (
     d.currency === currency
-    && (!ownerFilter || (ownerFilter === 'me' ? d.owner_user_id === 'demo-ananya' : d.owner_user_id === ownerFilter))
+    && (!ownerFilter || (ownerFilter === 'me' ? d.owner_user_id === DEMO_USER.id : d.owner_user_id === ownerFilter))
     && (!sourceFilter || (d.lead_source || 'Unknown') === sourceFilter)
   ));
   const open = scopedDeals.filter(d => d.status === 'open');
@@ -297,7 +297,7 @@ export function createDemoApiClient(initialState = createDemoState()) {
       const deal = {
         id: randomId(), name: `${lead.company || lead.name} Advisory Opportunity`,
         account_id: state.accounts[0]?.id || null, primary_contact_id: state.contacts[0]?.id || null,
-        owner_user_id: 'demo-ananya', pipeline_id: DEMO_PIPELINE_ID, stage_id: state.stages[0].id,
+        owner_user_id: DEMO_USER.id, pipeline_id: DEMO_PIPELINE_ID, stage_id: state.stages[0].id,
         source_lead_id: lead.id, amount: 450000, currency: state.workspace.base_currency, probability: 10,
         status: 'open', forecast_category: 'pipeline', lead_source: lead.source || 'Inbound',
         stage_entered_at: new Date().toISOString(), sla_due_at: new Date(Date.now() + 48 * 3_600_000).toISOString(),
@@ -310,7 +310,7 @@ export function createDemoApiClient(initialState = createDemoState()) {
     if (path === '/accounts') {
       if (method === 'GET') return paginateResponse(state.accounts.map(a => hydrateAccount(state, a)), query, includeMeta);
       if (method === 'POST') {
-        const created = { id: randomId(), ...body, owner_user_id: 'demo-ananya', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+        const created = { id: randomId(), ...body, owner_user_id: DEMO_USER.id, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
         state.accounts = [created, ...state.accounts];
         return hydrateAccount(state, created);
       }
@@ -323,7 +323,7 @@ export function createDemoApiClient(initialState = createDemoState()) {
     if (path === '/contacts') {
       if (method === 'GET') return paginateResponse(state.contacts.map(c => hydrateContact(state, c)), query, includeMeta);
       if (method === 'POST') {
-        const created = { id: randomId(), ...body, owner_user_id: 'demo-ananya', updated_at: new Date().toISOString() };
+        const created = { id: randomId(), ...body, owner_user_id: DEMO_USER.id, updated_at: new Date().toISOString() };
         state.contacts = [created, ...state.contacts];
         return hydrateContact(state, created);
       }
@@ -343,7 +343,7 @@ export function createDemoApiClient(initialState = createDemoState()) {
         const policy = state.slaPolicies.find(p => p.stage_id === stage.id && p.is_active);
         const now = new Date();
         const created = {
-          id: randomId(), ...body, owner_user_id: body.owner_user_id || 'demo-ananya',
+          id: randomId(), ...body, owner_user_id: body.owner_user_id || DEMO_USER.id,
           pipeline_id: body.pipeline_id || DEMO_PIPELINE_ID, stage_id: stage.id,
           currency: body.currency || state.workspace.base_currency,
           probability: body.probability ?? stage.probability,
@@ -441,7 +441,7 @@ export function createDemoApiClient(initialState = createDemoState()) {
         return paginateResponse(rows, query, includeMeta);
       }
       if (method === 'POST') {
-        const created = { id: randomId(), ...body, completed: false, completed_at: null, owner_user_id: body.owner_user_id || 'demo-ananya', created_at: new Date().toISOString() };
+        const created = { id: randomId(), ...body, completed: false, completed_at: null, owner_user_id: body.owner_user_id || DEMO_USER.id, created_at: new Date().toISOString() };
         state.activities = [created, ...state.activities];
         return created;
       }
@@ -672,7 +672,7 @@ export function createDemoApiClient(initialState = createDemoState()) {
           rules: state.automationRules,
           jobs: state.automationJobs,
           audit: [
-            { id: 'aud-1', action: 'automation.template_installed', actor_user_id: 'demo-ananya', actor_email: 'ananya.verma@vanguardadvisory.example.test', created_at: new Date(Date.now() - 86_400_000).toISOString() },
+            { id: 'aud-1', action: 'automation.template_installed', actor_user_id: DEMO_USER.id, actor_email: DEMO_USER.primaryEmailAddress.emailAddress, created_at: new Date(Date.now() - 86_400_000).toISOString() },
           ],
           capabilities: { triggers: ['lead_created', 'deal_stage_changed', 'activity_overdue', 'invoice_overdue', 'deal_won', 'sla_at_risk', 'sla_breached'], actions: ['assign_owner', 'create_activity', 'create_notification', 'send_template_email', 'update_stage'] },
           canManage: true,

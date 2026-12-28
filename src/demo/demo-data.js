@@ -15,32 +15,32 @@ export const DEMO_WORKSPACE_ID = '11111111-1111-4111-8111-111111111111';
 export const DEMO_PIPELINE_ID = '22222222-2222-4222-8222-222222222222';
 
 export const DEMO_USER = Object.freeze({
-  id: 'demo-ananya',
-  fullName: 'Ananya Verma',
-  primaryEmailAddress: { emailAddress: 'ananya.verma@vanguardadvisory.example.test' },
+  id: 'demo-bilal',
+  fullName: 'Bilal Choudhary',
+  primaryEmailAddress: { emailAddress: 'bilal@choudharyadvisory.example.test' },
   role: 'owner',
 });
 
 export function createDemoState(nowMs = Date.now()) {
   const members = [
-    { user_id: 'demo-ananya', email: 'ananya.verma@vanguardadvisory.example.test', display_name: 'Ananya Verma', role: 'owner', created_at: isoOffset(-180 * DAY, nowMs) },
-    { user_id: 'demo-rohan', email: 'rohan.mehta@vanguardadvisory.example.test', display_name: 'Rohan Mehta', role: 'admin', created_at: isoOffset(-150 * DAY, nowMs) },
-    { user_id: 'demo-priya', email: 'priya.nair@vanguardadvisory.example.test', display_name: 'Priya Nair', role: 'member', created_at: isoOffset(-120 * DAY, nowMs) },
-    { user_id: 'demo-kabir', email: 'kabir.singh@vanguardadvisory.example.test', display_name: 'Kabir Singh', role: 'member', created_at: isoOffset(-90 * DAY, nowMs) },
+    { user_id: DEMO_USER.id, email: DEMO_USER.primaryEmailAddress.emailAddress, display_name: DEMO_USER.fullName, role: 'owner', created_at: isoOffset(-180 * DAY, nowMs) },
+    { user_id: 'demo-rohan', email: 'rohan.mehta@choudharyadvisory.example.test', display_name: 'Rohan Mehta', role: 'admin', created_at: isoOffset(-150 * DAY, nowMs) },
+    { user_id: 'demo-priya', email: 'priya.nair@choudharyadvisory.example.test', display_name: 'Priya Nair', role: 'member', created_at: isoOffset(-120 * DAY, nowMs) },
+    { user_id: 'demo-kabir', email: 'kabir.singh@choudharyadvisory.example.test', display_name: 'Kabir Singh', role: 'member', created_at: isoOffset(-90 * DAY, nowMs) },
   ];
 
   const workspace = {
     id: DEMO_WORKSPACE_ID,
-    owner_user_id: 'demo-ananya',
-    name: 'Vanguard Advisory Group (Demo)',
+    owner_user_id: DEMO_USER.id,
+    name: 'Choudhary Advisory Group (Demo)',
     base_currency: 'INR',
     timezone: 'Asia/Kolkata',
     role: 'owner',
-    legal_name: 'Vanguard Advisory Group LLP',
-    billing_email: 'billing@vanguardadvisory.example.test',
+    legal_name: 'Choudhary Advisory Group LLP',
+    billing_email: 'billing@choudharyadvisory.example.test',
     billing_phone: '+91 120 400 8821',
     billing_address: { line1: 'Tower B, Sector 62', city: 'Noida, Uttar Pradesh 201309', country: 'India' },
-    tax_registration_id: '09AABCV1234F1Z5',
+    tax_registration_id: '09AABCC1234F1Z5',
     quote_prefix: 'QUO',
     invoice_prefix: 'INV',
     credit_note_prefix: 'CRN',
@@ -84,8 +84,8 @@ export function createDemoState(nowMs = Date.now()) {
       escalate_to_role: preset.escalate_to_role,
       auto_create_reminder: preset.auto_create_reminder,
       is_active: true,
-      created_by: 'demo-ananya',
-      updated_by: 'demo-ananya',
+      created_by: DEMO_USER.id,
+      updated_by: DEMO_USER.id,
       created_at: isoOffset(-60 * DAY, nowMs),
       updated_at: isoOffset(-10 * DAY, nowMs),
     };
@@ -94,25 +94,25 @@ export function createDemoState(nowMs = Date.now()) {
   const accounts = [
     { id: '55555555-0001-4555-8555-000000000001', name: 'Meridian Logistics Pvt Ltd', domain: 'meridianlogistics.example.test', industry: 'Supply Chain & Logistics', phone: '+91 120 555 0101', website: 'https://meridianlogistics.example.test', owner_user_id: 'demo-rohan', created_at: isoOffset(-75 * DAY, nowMs), updated_at: isoOffset(-2 * DAY, nowMs) },
     { id: '55555555-0002-4555-8555-000000000002', name: 'Solstice MedTech India', domain: 'solsticemedtech.example.test', industry: 'Healthcare Devices', phone: '+91 124 555 0120', website: 'https://solsticemedtech.example.test', owner_user_id: 'demo-priya', created_at: isoOffset(-68 * DAY, nowMs), updated_at: isoOffset(-1 * DAY, nowMs) },
-    { id: '55555555-0003-4555-8555-000000000003', name: 'Crestline Manufacturing Ltd', domain: 'crestlinemfg.example.test', industry: 'Industrial Manufacturing', phone: '+91 11 555 0144', website: 'https://crestlinemfg.example.test', owner_user_id: 'demo-ananya', created_at: isoOffset(-60 * DAY, nowMs), updated_at: isoOffset(-3 * DAY, nowMs) },
+    { id: '55555555-0003-4555-8555-000000000003', name: 'Crestline Manufacturing Ltd', domain: 'crestlinemfg.example.test', industry: 'Industrial Manufacturing', phone: '+91 11 555 0144', website: 'https://crestlinemfg.example.test', owner_user_id: DEMO_USER.id, created_at: isoOffset(-60 * DAY, nowMs), updated_at: isoOffset(-3 * DAY, nowMs) },
     { id: '55555555-0004-4555-8555-000000000004', name: 'Northbridge Retail Tech', domain: 'northbridgeretail.example.test', industry: 'Omnichannel Retail', phone: '+91 80 555 0175', website: 'https://northbridgeretail.example.test', owner_user_id: 'demo-kabir', created_at: isoOffset(-50 * DAY, nowMs), updated_at: isoOffset(-4 * DAY, nowMs) },
     { id: '55555555-0005-4555-8555-000000000005', name: 'Arbor Cloud Systems', domain: 'arborcloud.example.test', industry: 'Enterprise SaaS', phone: '+91 20 555 0188', website: 'https://arborcloud.example.test', owner_user_id: 'demo-rohan', created_at: isoOffset(-42 * DAY, nowMs), updated_at: isoOffset(-2 * DAY, nowMs) },
     { id: '55555555-0006-4555-8555-000000000006', name: 'Kaveri Agro Exports', domain: 'kaveriagro.example.test', industry: 'Agri & Commodities', phone: '+91 22 555 0199', website: 'https://kaveriagro.example.test', owner_user_id: 'demo-priya', created_at: isoOffset(-38 * DAY, nowMs), updated_at: isoOffset(-5 * DAY, nowMs) },
     { id: '55555555-0007-4555-8555-000000000007', name: 'Helios Energy Consulting', domain: 'heliosenergy.example.test', industry: 'Renewables', phone: '+91 40 555 0162', website: 'https://heliosenergy.example.test', owner_user_id: 'demo-kabir', created_at: isoOffset(-25 * DAY, nowMs), updated_at: isoOffset(-1 * DAY, nowMs) },
-    { id: '55555555-0008-4555-8555-000000000008', name: 'BluePeak SaaS Inc.', domain: 'bluepeaksaas.example.test', industry: 'B2B FinTech (Global)', phone: '+1 415 555 0149', website: 'https://bluepeaksaas.example.test', owner_user_id: 'demo-ananya', created_at: isoOffset(-30 * DAY, nowMs), updated_at: isoOffset(-1 * DAY, nowMs) },
+    { id: '55555555-0008-4555-8555-000000000008', name: 'BluePeak SaaS Inc.', domain: 'bluepeaksaas.example.test', industry: 'B2B FinTech (Global)', phone: '+1 415 555 0149', website: 'https://bluepeaksaas.example.test', owner_user_id: DEMO_USER.id, created_at: isoOffset(-30 * DAY, nowMs), updated_at: isoOffset(-1 * DAY, nowMs) },
   ];
 
   const contacts = [
     { id: '66666666-0001-4666-8666-000000000001', account_id: accounts[0].id, name: 'Vikram Deshmukh', title: 'VP Operations', email: 'vikram.d@meridianlogistics.example.test', phone: '+91 98100 10001', owner_user_id: 'demo-rohan', updated_at: isoOffset(-2 * DAY, nowMs) },
     { id: '66666666-0002-4666-8666-000000000002', account_id: accounts[0].id, name: 'Neha Kulkarni', title: 'Finance Controller', email: 'neha.k@meridianlogistics.example.test', phone: '+91 98100 10002', owner_user_id: 'demo-rohan', updated_at: isoOffset(-4 * DAY, nowMs) },
     { id: '66666666-0003-4666-8666-000000000003', account_id: accounts[1].id, name: 'Dr. Meera Iyer', title: 'Head of Strategy', email: 'meera.iyer@solsticemedtech.example.test', phone: '+91 98100 10003', owner_user_id: 'demo-priya', updated_at: isoOffset(-1 * DAY, nowMs) },
-    { id: '66666666-0004-4666-8666-000000000004', account_id: accounts[2].id, name: 'Rajeev Malhotra', title: 'Chief Operating Officer', email: 'rajeev.m@crestlinemfg.example.test', phone: '+91 98100 10004', owner_user_id: 'demo-ananya', updated_at: isoOffset(-3 * DAY, nowMs) },
+    { id: '66666666-0004-4666-8666-000000000004', account_id: accounts[2].id, name: 'Rajeev Malhotra', title: 'Chief Operating Officer', email: 'rajeev.m@crestlinemfg.example.test', phone: '+91 98100 10004', owner_user_id: DEMO_USER.id, updated_at: isoOffset(-3 * DAY, nowMs) },
     { id: '66666666-0005-4666-8666-000000000005', account_id: accounts[3].id, name: 'Siddharth Rao', title: 'Director RevOps', email: 'sid.rao@northbridgeretail.example.test', phone: '+91 98100 10005', owner_user_id: 'demo-kabir', updated_at: isoOffset(-2 * DAY, nowMs) },
     { id: '66666666-0006-4666-8666-000000000006', account_id: accounts[4].id, name: 'Kavya Sharma', title: 'VP Sales', email: 'kavya.s@arborcloud.example.test', phone: '+91 98100 10006', owner_user_id: 'demo-rohan', updated_at: isoOffset(-1 * DAY, nowMs) },
     { id: '66666666-0007-4666-8666-000000000007', account_id: accounts[5].id, name: 'Arjun Patel', title: 'Managing Director', email: 'arjun.p@kaveriagro.example.test', phone: '+91 98100 10007', owner_user_id: 'demo-priya', updated_at: isoOffset(-5 * DAY, nowMs) },
     { id: '66666666-0008-4666-8666-000000000008', account_id: accounts[6].id, name: 'Tanvi Joshi', title: 'Program Lead', email: 'tanvi.j@heliosenergy.example.test', phone: '+91 98100 10008', owner_user_id: 'demo-kabir', updated_at: isoOffset(-1 * DAY, nowMs) },
-    { id: '66666666-0009-4666-8666-000000000009', account_id: accounts[7].id, name: 'Daniel Brooks', title: 'VP Business Systems', email: 'daniel.b@bluepeaksaas.example.test', phone: '+1 415 555 0192', owner_user_id: 'demo-ananya', updated_at: isoOffset(-1 * DAY, nowMs) },
-    { id: '66666666-0010-4666-8666-000000000010', account_id: accounts[2].id, name: 'Pooja Sethi', title: 'IT Systems Manager', email: 'pooja.s@crestlinemfg.example.test', phone: '+91 98100 10010', owner_user_id: 'demo-ananya', updated_at: isoOffset(-6 * DAY, nowMs) },
+    { id: '66666666-0009-4666-8666-000000000009', account_id: accounts[7].id, name: 'Daniel Brooks', title: 'VP Business Systems', email: 'daniel.b@bluepeaksaas.example.test', phone: '+1 415 555 0192', owner_user_id: DEMO_USER.id, updated_at: isoOffset(-1 * DAY, nowMs) },
+    { id: '66666666-0010-4666-8666-000000000010', account_id: accounts[2].id, name: 'Pooja Sethi', title: 'IT Systems Manager', email: 'pooja.s@crestlinemfg.example.test', phone: '+91 98100 10010', owner_user_id: DEMO_USER.id, updated_at: isoOffset(-6 * DAY, nowMs) },
     { id: '66666666-0011-4666-8666-000000000011', account_id: accounts[4].id, name: 'Nikhil Bhatia', title: 'CFO', email: 'nikhil.b@arborcloud.example.test', phone: '+91 98100 10011', owner_user_id: 'demo-rohan', updated_at: isoOffset(-3 * DAY, nowMs) },
     { id: '66666666-0012-4666-8666-000000000012', account_id: accounts[1].id, name: 'Shreya Banerjee', title: 'Procurement Lead', email: 'shreya.b@solsticemedtech.example.test', phone: '+91 98100 10012', owner_user_id: 'demo-priya', updated_at: isoOffset(-2 * DAY, nowMs) },
   ];
@@ -165,7 +165,7 @@ export function createDemoState(nowMs = Date.now()) {
       name: 'Crestline ERP-to-CRM Order Sync Spec',
       account_id: accounts[2].id,
       primary_contact_id: contacts[3].id,
-      owner_user_id: 'demo-ananya',
+      owner_user_id: DEMO_USER.id,
       pipeline_id: DEMO_PIPELINE_ID,
       stage_id: stages[1].id, // Qualified (120h SLA)
       amount: 680000, currency: 'INR', probability: 25, forecast_category: 'pipeline',
@@ -240,7 +240,7 @@ export function createDemoState(nowMs = Date.now()) {
       name: 'BluePeak Global Business Systems Advisory',
       account_id: accounts[7].id,
       primary_contact_id: contacts[8].id,
-      owner_user_id: 'demo-ananya',
+      owner_user_id: DEMO_USER.id,
       pipeline_id: DEMO_PIPELINE_ID,
       stage_id: stages[2].id, // Follow-up (168h SLA)
       amount: 42000, currency: 'USD', probability: 45, forecast_category: 'best_case',
@@ -269,7 +269,7 @@ export function createDemoState(nowMs = Date.now()) {
       name: 'Crestline Sales Playbook Implementation',
       account_id: accounts[2].id,
       primary_contact_id: contacts[9].id,
-      owner_user_id: 'demo-ananya',
+      owner_user_id: DEMO_USER.id,
       pipeline_id: DEMO_PIPELINE_ID,
       stage_id: stages[4].id, // Won
       amount: 540000, currency: 'INR', probability: 100, forecast_category: 'closed',
@@ -424,10 +424,10 @@ export function createDemoState(nowMs = Date.now()) {
     { id: 'dddd1111-0002-4ddd-8ddd-000000000002', type: 'call', subject: 'First response call — Northbridge Field Sales SLA Audit', message: 'New lead first-response SLA breached (+16h).', due_at: isoOffset(-12 * HOUR, nowMs), completed_at: null, completed: false, priority: 'urgent', owner_user_id: 'demo-kabir', deal_id: deals[3].id, account_id: accounts[3].id, source_type: 'sla_reminder', created_at: isoOffset(-64 * HOUR, nowMs) },
     { id: 'dddd1111-0003-4ddd-8ddd-000000000003', type: 'task', subject: 'Review commercial terms with Vikram Deshmukh', message: 'Confirm proposal GST breakdown & payment milestones.', due_at: isoOffset(3 * HOUR, nowMs), completed_at: null, completed: false, priority: 'high', owner_user_id: 'demo-rohan', deal_id: deals[0].id, account_id: accounts[0].id, created_at: isoOffset(-1 * DAY, nowMs) },
     { id: 'dddd1111-0004-4ddd-8ddd-000000000004', type: 'email', subject: 'Send case study deck to Kavya Sharma', message: 'Share sample B2B quote-to-cash workflow.', due_at: isoOffset(5 * HOUR, nowMs), completed_at: null, completed: false, priority: 'normal', owner_user_id: 'demo-rohan', deal_id: deals[4].id, account_id: accounts[4].id, created_at: isoOffset(-1 * DAY, nowMs) },
-    { id: 'dddd1111-0005-4ddd-8ddd-000000000005', type: 'follow_up', subject: 'Prepare workshop agenda for Crestline COO', message: 'Map ERP order handoff touchpoints.', due_at: isoOffset(28 * HOUR, nowMs), completed_at: null, completed: false, priority: 'normal', owner_user_id: 'demo-ananya', deal_id: deals[2].id, account_id: accounts[2].id, created_at: isoOffset(-2 * DAY, nowMs) },
+    { id: 'dddd1111-0005-4ddd-8ddd-000000000005', type: 'follow_up', subject: 'Prepare workshop agenda for Crestline COO', message: 'Map ERP order handoff touchpoints.', due_at: isoOffset(28 * HOUR, nowMs), completed_at: null, completed: false, priority: 'normal', owner_user_id: DEMO_USER.id, deal_id: deals[2].id, account_id: accounts[2].id, created_at: isoOffset(-2 * DAY, nowMs) },
     { id: 'dddd1111-0006-4ddd-8ddd-000000000006', type: 'call', subject: 'Check in with Arjun Patel on budget approval', message: 'At-risk qualified stage SLA (22h left).', due_at: isoOffset(6 * HOUR, nowMs), completed_at: null, completed: false, priority: 'high', owner_user_id: 'demo-priya', deal_id: deals[5].id, account_id: accounts[5].id, source_type: 'sla_reminder', created_at: isoOffset(-2 * DAY, nowMs) },
-    { id: 'dddd1111-0007-4ddd-8ddd-000000000007', type: 'task', subject: 'Confirm USD wire instructions with BluePeak', message: 'LUT export compliance note attached.', due_at: isoOffset(48 * HOUR, nowMs), completed_at: null, completed: false, priority: 'normal', owner_user_id: 'demo-ananya', deal_id: deals[7].id, account_id: accounts[7].id, created_at: isoOffset(-1 * DAY, nowMs) },
-    { id: 'dddd1111-0008-4ddd-8ddd-000000000008', type: 'call', subject: 'Kickoff call completed — Crestline Playbook', message: 'Signed off milestone schedule.', due_at: isoOffset(-8 * DAY, nowMs), completed_at: isoOffset(-8 * DAY, nowMs), completed: true, priority: 'normal', owner_user_id: 'demo-ananya', deal_id: deals[9].id, account_id: accounts[2].id, created_at: isoOffset(-10 * DAY, nowMs) },
+    { id: 'dddd1111-0007-4ddd-8ddd-000000000007', type: 'task', subject: 'Confirm USD wire instructions with BluePeak', message: 'LUT export compliance note attached.', due_at: isoOffset(48 * HOUR, nowMs), completed_at: null, completed: false, priority: 'normal', owner_user_id: DEMO_USER.id, deal_id: deals[7].id, account_id: accounts[7].id, created_at: isoOffset(-1 * DAY, nowMs) },
+    { id: 'dddd1111-0008-4ddd-8ddd-000000000008', type: 'call', subject: 'Kickoff call completed — Crestline Playbook', message: 'Signed off milestone schedule.', due_at: isoOffset(-8 * DAY, nowMs), completed_at: isoOffset(-8 * DAY, nowMs), completed: true, priority: 'normal', owner_user_id: DEMO_USER.id, deal_id: deals[9].id, account_id: accounts[2].id, created_at: isoOffset(-10 * DAY, nowMs) },
     { id: 'dddd1111-0009-4ddd-8ddd-000000000009', type: 'email', subject: 'Invoice INV-2026-00101 delivered', message: 'Paid in full via two NEFT/RTGS tranches.', due_at: isoOffset(-17 * DAY, nowMs), completed_at: isoOffset(-18 * DAY, nowMs), completed: true, priority: 'normal', owner_user_id: 'demo-rohan', deal_id: deals[8].id, account_id: accounts[0].id, created_at: isoOffset(-18 * DAY, nowMs) },
     { id: 'dddd1111-0010-4ddd-8ddd-000000000010', type: 'follow_up', subject: 'Demo reminder — Kaveri Agro renewal check', message: 'Completed slightly after SLA target.', due_at: isoOffset(-15 * DAY, nowMs), completed_at: isoOffset(-14 * DAY, nowMs), completed: true, priority: 'normal', owner_user_id: 'demo-priya', deal_id: deals[11].id, account_id: accounts[5].id, source_type: 'sla_reminder', created_at: isoOffset(-18 * DAY, nowMs) },
   ];
@@ -443,9 +443,9 @@ export function createDemoState(nowMs = Date.now()) {
     { id: 'se-1', deal_id: deals[8].id, deal_name: deals[8].name, stage_id: stages[0].id, stage_name: 'New Lead', event_type: 'stage_sla_met', hours_elapsed: 18.5, target_hours: 48, owner_user_id: 'demo-rohan', created_at: isoOffset(-29 * DAY, nowMs) },
     { id: 'se-2', deal_id: deals[8].id, deal_name: deals[8].name, stage_id: stages[1].id, stage_name: 'Qualified', event_type: 'stage_sla_met', hours_elapsed: 84.0, target_hours: 120, owner_user_id: 'demo-rohan', created_at: isoOffset(-24 * DAY, nowMs) },
     { id: 'se-3', deal_id: deals[8].id, deal_name: deals[8].name, stage_id: stages[3].id, stage_name: 'Proposal', event_type: 'stage_sla_met', hours_elapsed: 156.0, target_hours: 240, owner_user_id: 'demo-rohan', created_at: isoOffset(-12 * DAY, nowMs) },
-    { id: 'se-4', deal_id: deals[9].id, deal_name: deals[9].name, stage_id: stages[0].id, stage_name: 'New Lead', event_type: 'stage_sla_met', hours_elapsed: 11.2, target_hours: 48, owner_user_id: 'demo-ananya', created_at: isoOffset(-23 * DAY, nowMs) },
-    { id: 'se-5', deal_id: deals[9].id, deal_name: deals[9].name, stage_id: stages[1].id, stage_name: 'Qualified', event_type: 'stage_sla_met', hours_elapsed: 96.4, target_hours: 120, owner_user_id: 'demo-ananya', created_at: isoOffset(-15 * DAY, nowMs) },
-    { id: 'se-6', deal_id: deals[9].id, deal_name: deals[9].name, stage_id: stages[3].id, stage_name: 'Proposal', event_type: 'stage_sla_met', hours_elapsed: 192.0, target_hours: 240, owner_user_id: 'demo-ananya', created_at: isoOffset(-5 * DAY, nowMs) },
+    { id: 'se-4', deal_id: deals[9].id, deal_name: deals[9].name, stage_id: stages[0].id, stage_name: 'New Lead', event_type: 'stage_sla_met', hours_elapsed: 11.2, target_hours: 48, owner_user_id: DEMO_USER.id, created_at: isoOffset(-23 * DAY, nowMs) },
+    { id: 'se-5', deal_id: deals[9].id, deal_name: deals[9].name, stage_id: stages[1].id, stage_name: 'Qualified', event_type: 'stage_sla_met', hours_elapsed: 96.4, target_hours: 120, owner_user_id: DEMO_USER.id, created_at: isoOffset(-15 * DAY, nowMs) },
+    { id: 'se-6', deal_id: deals[9].id, deal_name: deals[9].name, stage_id: stages[3].id, stage_name: 'Proposal', event_type: 'stage_sla_met', hours_elapsed: 192.0, target_hours: 240, owner_user_id: DEMO_USER.id, created_at: isoOffset(-5 * DAY, nowMs) },
     { id: 'se-7', deal_id: deals[10].id, deal_name: deals[10].name, stage_id: stages[2].id, stage_name: 'Follow-up', event_type: 'stage_sla_met', hours_elapsed: 110.0, target_hours: 168, owner_user_id: 'demo-rohan', created_at: isoOffset(-20 * DAY, nowMs) },
     { id: 'se-8', deal_id: deals[1].id, deal_name: deals[1].name, stage_id: stages[2].id, stage_name: 'Follow-up', event_type: 'stage_sla_breached', hours_elapsed: 206.0, target_hours: 168, owner_user_id: 'demo-priya', created_at: isoOffset(-38 * HOUR, nowMs) },
     { id: 'se-9', deal_id: deals[3].id, deal_name: deals[3].name, stage_id: stages[0].id, stage_name: 'New Lead', event_type: 'stage_sla_breached', hours_elapsed: 64.0, target_hours: 48, owner_user_id: 'demo-kabir', created_at: isoOffset(-16 * HOUR, nowMs) },
@@ -465,9 +465,9 @@ export function createDemoState(nowMs = Date.now()) {
   ];
 
   const emailTemplates = [
-    { id: 'tpl-1', name: 'Discovery Recap & Next Steps', subject: 'Next steps following our discovery conversation', body_text: 'Hi {{name}},\n\nThank you for sharing your current sales workflow bottlenecks. Attached is the summary of proposed CRM stages, SLA checkpoints, and next steps.\n\nBest regards,\nVanguard Advisory Group', is_active: true },
-    { id: 'tpl-2', name: 'Proposal Follow-up (48h SLA)', subject: 'Checking in on your B2B advisory proposal', body_text: 'Hi {{name}},\n\nJust following up to see if your finance or operations stakeholders had questions on scope, GST milestones, or timeline.\n\nBest regards,\nVanguard Advisory Group', is_active: true },
-    { id: 'tpl-3', name: 'Overdue Invoice Reminder', subject: 'Friendly reminder: Invoice balance due', body_text: 'Hello Accounts Team,\n\nSharing a quick reminder regarding the pending invoice balance. Please let us know the expected NEFT/RTGS release date.\n\nThank you,\nVanguard Advisory Group', is_active: true },
+    { id: 'tpl-1', name: 'Discovery Recap & Next Steps', subject: 'Next steps following our discovery conversation', body_text: 'Hi {{name}},\n\nThank you for sharing your current sales workflow bottlenecks. Attached is the summary of proposed CRM stages, SLA checkpoints, and next steps.\n\nBest regards,\nChoudhary Advisory Group', is_active: true },
+    { id: 'tpl-2', name: 'Proposal Follow-up (48h SLA)', subject: 'Checking in on your B2B advisory proposal', body_text: 'Hi {{name}},\n\nJust following up to see if your finance or operations stakeholders had questions on scope, GST milestones, or timeline.\n\nBest regards,\nChoudhary Advisory Group', is_active: true },
+    { id: 'tpl-3', name: 'Overdue Invoice Reminder', subject: 'Friendly reminder: Invoice balance due', body_text: 'Hello Accounts Team,\n\nSharing a quick reminder regarding the pending invoice balance. Please let us know the expected NEFT/RTGS release date.\n\nThank you,\nChoudhary Advisory Group', is_active: true },
   ];
 
   const messages = [
@@ -488,7 +488,7 @@ export function createDemoState(nowMs = Date.now()) {
       period_start: dateOffset(-30, nowMs), period_end: dateOffset(60, nowMs), status: 'active',
     },
     {
-      id: 'goal-3', name: 'Deals Closed Won', scope: 'owner', owner_user_id: 'demo-rohan', owner_email: 'rohan.mehta@vanguardadvisory.example.test',
+      id: 'goal-3', name: 'Deals Closed Won', scope: 'owner', owner_user_id: 'demo-rohan', owner_email: 'rohan.mehta@choudharyadvisory.example.test',
       metric: 'deals_won', currency: 'INR', target_value: 4,
       period_start: dateOffset(-30, nowMs), period_end: dateOffset(60, nowMs), status: 'active',
     },
@@ -496,7 +496,7 @@ export function createDemoState(nowMs = Date.now()) {
 
   const notifications = [
     { id: 'notif-1', type: 'automation', title: 'Stage SLA breached: Solstice Distributor CRM Rollout', body: 'Exceeded 7d Follow-up SLA by 38h. Escalated to Admin.', status: 'unread', created_at: isoOffset(-38 * HOUR, nowMs) },
-    { id: 'notif-2', type: 'automation', title: 'Stage SLA breached: Northbridge Field Sales SLA Audit', body: 'Exceeded 48h New Lead SLA by 16h. Owner: kabir.singh@vanguardadvisory.example.test.', status: 'unread', created_at: isoOffset(-16 * HOUR, nowMs) },
+    { id: 'notif-2', type: 'automation', title: 'Stage SLA breached: Northbridge Field Sales SLA Audit', body: 'Exceeded 48h New Lead SLA by 16h. Owner: kabir.singh@choudharyadvisory.example.test.', status: 'unread', created_at: isoOffset(-16 * HOUR, nowMs) },
     { id: 'notif-3', type: 'failed_sync', title: 'Simulated email bounce: INV-2026-00103', body: 'Retry available inside Communications → Outbound history.', status: 'read', created_at: isoOffset(-1 * DAY, nowMs) },
   ];
 

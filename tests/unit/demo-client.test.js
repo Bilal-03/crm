@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDemoApiClient } from '../../src/demo/demo-api-client.js';
+import { DEMO_USER } from '../../src/demo/demo-data.js';
 import { pageFromPathname, pathForPage } from '../../src/app/routes.js';
 
 test('demo client serves all major CRM endpoints with reconciled GST invoice totals', async () => {
@@ -46,4 +47,33 @@ test('demo routes map cleanly without breaking standard route mappings', () => {
   assert.equal(pageFromPathname('/demo/sales/pipeline'), 'pipeline');
   assert.equal(pageFromPathname('/demo/sla'), 'sla');
   assert.equal(pageFromPathname('/demo'), 'dashboard');
+});
+
+test('demo identity uses Bilal Choudhary and Choudhary Advisory Group with no stale branding', async () => {
+  assert.equal(DEMO_USER.id, 'demo-bilal');
+  assert.equal(DEMO_USER.fullName, 'Bilal Choudhary');
+  assert.equal(DEMO_USER.primaryEmailAddress.emailAddress, 'bilal@choudharyadvisory.example.test');
+
+  const client = createDemoApiClient();
+  const team = await client.request('/team');
+  assert.equal(team.workspace.name, 'Choudhary Advisory Group (Demo)');
+  assert.equal(team.workspace.legal_name, 'Choudhary Advisory Group LLP');
+  assert.equal(team.workspace.tax_registration_id, '09AABCC1234F1Z5');
+  assert.equal(team.members.length, 4);
+  assert.ok(team.members.every(m => m.email.endsWith('@choudharyadvisory.example.test')));
+  assert.ok(team.members.every(m => Boolean(m.display_name)));
+
+  const ownerReport = await client.request('/reports?currency=INR&owner=me');
+  assert.ok(ownerReport.metrics.openDeals >= 1);
+
+  const payloads = await Promise.all([
+    Promise.resolve(team),
+    client.request('/reports?currency=INR&rangeDays=30'),
+    client.request('/goals'),
+    client.request('/email-templates'),
+    client.request('/notifications'),
+    client.request('/automations'),
+  ]);
+  const serialized = JSON.stringify(payloads);
+  assert.doesNotMatch(serialized, /ananya|vanguard|09AABCV/i);
 });
