@@ -38,21 +38,27 @@ export function Header({
         <BrandLogo variant="mark" size="sm" showWordmark={false} className="mr-auto md:hidden" />
 
         <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-          {workspaces.length > 0 && (
-            <div className="relative hidden max-w-52 shrink-0 md:block lg:max-w-64 xl:max-w-72">
-              <select
-                aria-label="Active workspace"
-                value={activeWorkspaceId || ''}
-                onChange={event => onSelectWorkspace(event.target.value)}
-                className="h-10 w-full cursor-pointer appearance-none truncate rounded-lg border border-[#D9E5EC] bg-white pl-3 pr-8 text-sm font-semibold text-[#0F2438] outline-none focus:border-[#0F766E] focus:ring-2 focus:ring-[#14B8A6]/30"
-              >
-                {workspaces.map(workspace => (
-                  <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#627D98]" aria-hidden="true" />
-            </div>
-          )}
+          {workspaces.length > 0 && (() => {
+            const activeWorkspace = workspaces.find(workspace => workspace.id === activeWorkspaceId) || workspaces[0];
+            return (
+              <div className="group relative hidden max-w-52 shrink-0 md:block lg:max-w-64 xl:max-w-72">
+                <div className="flex h-10 w-full items-center gap-2 rounded-lg border border-[#D9E5EC] bg-white px-3 text-sm font-semibold text-[#0F2438] transition-colors group-hover:border-[#B6C7D6] group-focus-within:border-[#0F766E] group-focus-within:ring-2 group-focus-within:ring-[#14B8A6]/30">
+                  <span className="min-w-0 flex-1 truncate">{activeWorkspace?.name || 'Workspace'}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-[#627D98]" aria-hidden="true" />
+                </div>
+                <select
+                  aria-label="Active workspace"
+                  value={activeWorkspaceId || ''}
+                  onChange={event => onSelectWorkspace(event.target.value)}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0 outline-none"
+                >
+                  {workspaces.map(workspace => (
+                    <option key={workspace.id} value={workspace.id}>{workspace.name}</option>
+                  ))}
+                </select>
+              </div>
+            );
+          })()}
           <div className="relative hidden min-w-0 max-w-xl flex-1 md:block">
             <label className="sr-only" htmlFor="global-crm-search">Search CRM</label>
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#627D98]" aria-hidden="true" />
